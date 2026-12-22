@@ -1,7 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 
 export interface Env {
-  ASSETS: Fetcher;
   GAME_ROOMS: DurableObjectNamespace<GameRoomDO>;
 }
 
@@ -393,6 +392,6 @@ export default {
       return stub.fetch(new Request(forwardUrl.toString(), request));
     }
 
-    return env.ASSETS.fetch(request);
+    return Response.json({ ok: true, service: 'peak-roll-rooms' });
   },
 };
