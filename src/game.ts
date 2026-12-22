@@ -65,6 +65,10 @@ export class BallRaceGame {
   private camTargetLook = new THREE.Vector3();
   private titleOrbitAngle = 0;
   private snapshotAccum = 0;
+  private isAimDragging = false;
+  private aimDragStartX = 0;
+  private aimDragStartAngle = 0;
+  private lastAngleNetSent = 0;
 
   private onStateChange: () => void;
   private onHudTick: () => void;
@@ -95,16 +99,16 @@ export class BallRaceGame {
     // Scene & Atmosphere
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#7db9e8');
-    this.scene.fog = new THREE.FogExp2('#9bc9eb', 0.002);
+    this.scene.fog = new THREE.FogExp2('#9bc9eb', 0.00088);
 
     // Camera
     this.camera = new THREE.PerspectiveCamera(
       55,
       window.innerWidth / window.innerHeight,
       0.5,
-      900
+      1900
     );
-    this.camera.position.set(145, 138, 145);
+    this.camera.position.set(340, 285, 340);
 
     // OrbitControls
     this.controls = new OrbitControls(this.camera, this.canvas);
@@ -112,7 +116,7 @@ export class BallRaceGame {
     this.controls.dampingFactor = 0.07;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.minDistance = 8;
-    this.controls.maxDistance = 300;
+    this.controls.maxDistance = 620;
 
     this.particleGeom = new THREE.SphereGeometry(0.24, 5, 5);
 
@@ -158,7 +162,35 @@ export class BallRaceGame {
     this.initDefaultPlayers();
 
     window.addEventListener('resize', this.handleResize);
+    this.canvas.addEventListener('pointerdown', this.handleAimPointerDown);
+    window.addEventListener('pointermove', this.handleAimPointerMove);
+    window.addEventListener('pointerup', this.handleAimPointerUp);
+    window.addEventListener('pointercancel', this.handleAimPointerUp);
   }
+
+  private handleAimPointerDown = (e: PointerEvent): void => {
+    if (this.phase !== 'aiming') return;
+    const pid = this.mode === 'multi' ? this.mp.mySlotId : this.activeAimPlayerIndex;
+    const p = this.players[pid];
+    if (!p || p.isBot || p.launched) return;
+    this.isAimDragging = true;
+    this.aimDragStartX = e.clientX;
+    this.aimDragStartAngle = p.launchAngle;
+    this.canvas.style.cursor = 'grabbing';
+  };
+
+  private handleAimPointerMove = (e: PointerEvent): void => {
+    if (!this.isAimDragging || this.phase !== 'aiming') return;
+    const pid = this.mode === 'multi' ? this.mp.mySlotId : this.activeAimPlayerIndex;
+    const dx = e.clientX - this.aimDragStartX;
+    this.setLaunchAngle(pid, this.aimDragStartAngle - dx * 0.45);
+  };
+
+  private handleAimPointerUp = (): void => {
+    if (!this.isAimDragging) return;
+    this.isAimDragging = false;
+    this.canvas.style.cursor = this.phase === 'aiming' ? 'grab' : '';
+  };
 
   async init(): Promise<void> {
     await this.physics.init();
@@ -277,6 +309,8 @@ export class BallRaceGame {
         maxSpeed: existing && state.phase === 'racing' ? existing.maxSpeed : 0,
         currentSpeed: existing && state.phase === 'racing' ? existing.currentSpeed : 0,
         progress: existing && state.phase === 'racing' ? existing.progress : 0,
+        distanceToFinish:
+          existing && state.phase === 'racing' ? existing.distanceToFinish : FINISH_RADIUS,
         stuckTimer: existing && state.phase === 'racing' ? existing.stuckTimer : 0,
         nudgesLeft: existing && state.phase === 'racing' ? existing.nudgesLeft : 3,
         nudgeCooldown: existing && state.phase === 'racing' ? existing.nudgeCooldown : 0,
@@ -333,7 +367,7 @@ export class BallRaceGame {
   // --- Scene & Sky ---
 
   private setupLightingAndSky(): void {
-    const skyGeom = new THREE.SphereGeometry(620, 24, 16);
+    const skyGeom = new THREE.SphereGeometry(1350, 24, 16);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -369,13 +403,13 @@ export class BallRaceGame {
     this.scene.add(hemi);
 
     const sun = new THREE.DirectionalLight('#fff7e6', 2.0);
-    sun.position.set(110, 190, -60);
+    sun.position.set(240, 440, -140);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
-    sun.shadow.camera.near = 20;
-    sun.shadow.camera.far = 520;
-    const d = 175;
+    sun.shadow.camera.near = 40;
+    sun.shadow.camera.far = 1100;
+    const d = 340;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -384,7 +418,7 @@ export class BallRaceGame {
     this.scene.add(sun);
 
     const rim = new THREE.DirectionalLight('#93c5fd', 0.45);
-    rim.position.set(-100, 80, 140);
+    rim.position.set(-220, 180, 260);
     this.scene.add(rim);
   }
 
@@ -414,6 +448,7 @@ export class BallRaceGame {
         maxSpeed: 0,
         currentSpeed: 0,
         progress: 0,
+        distanceToFinish: FINISH_RADIUS,
         stuckTimer: 0,
         nudgesLeft: 3,
         nudgeCooldown: 0,
@@ -696,6 +731,7 @@ export class BallRaceGame {
       p.maxSpeed = 0;
       p.currentSpeed = 0;
       p.progress = 0;
+      p.distanceToFinish = FINISH_RADIUS;
       p.stuckTimer = 0;
       p.nudgesLeft = 3;
       p.nudgeCooldown = 0;
@@ -729,13 +765,13 @@ export class BallRaceGame {
       const rad = (deg * Math.PI) / 180;
       const dx = Math.sin(rad);
       const dz = Math.cos(rad);
-      const s1x = start.x + dx * 45;
-      const s1z = start.z + dz * 45;
-      const s2x = start.x + dx * 90;
-      const s2z = start.z + dz * 90;
+      const s1x = start.x + dx * 95;
+      const s1z = start.z + dz * 95;
+      const s2x = start.x + dx * 195;
+      const s2z = start.z + dz * 195;
       const drop = start.y - this.mountain.sampleHeight(s1x, s1z);
       const trailBonus =
-        (this.mountain.sampleTrailMask(s1x, s1z) + this.mountain.sampleTrailMask(s2x, s2z)) * 16.0;
+        (this.mountain.sampleTrailMask(s1x, s1z) + this.mountain.sampleTrailMask(s2x, s2z)) * 28.0;
       const jitter = (Math.random() - 0.5) * 14.0;
       const score = drop + trailBonus + jitter;
       if (score > bestScore) {
@@ -755,7 +791,11 @@ export class BallRaceGame {
     this.updateAimArrowTransforms();
     this.focusCameraOnAim(playerId);
     if (this.mode === 'multi') {
-      this.mp.send({ type: 'set_angle', angle: p.launchAngle });
+      const now = performance.now();
+      if (now - this.lastAngleNetSent > 75) {
+        this.lastAngleNetSent = now;
+        this.mp.send({ type: 'set_angle', angle: p.launchAngle });
+      }
     }
     this.onHudTick();
   }
@@ -807,12 +847,9 @@ export class BallRaceGame {
     this.finishDelayTimer = null;
     this.snapshotAccum = 0;
 
-    // Default camera to your own ball in multiplayer, or auto leader in single player
-    if (this.mode === 'multi' && this.mp.mySlotId >= 0) {
-      this.cameraMode = `p${this.mp.mySlotId}` as CameraMode;
-    } else {
-      this.cameraMode = 'leader';
-    }
+    // Always lock the camera onto our own ball!
+    const mySlot = this.getMyControlledSlotId();
+    this.cameraMode = mySlot >= 0 ? (`p${mySlot}` as CameraMode) : 'p0';
 
     for (const p of this.players) {
       p.status = 'racing';
@@ -824,6 +861,7 @@ export class BallRaceGame {
       p.dnfReason = null;
       p.finishRank = null;
       p.progress = 0;
+      p.distanceToFinish = FINISH_RADIUS;
       p.maxSpeed = 0;
       p.currentSpeed = 0;
     }
@@ -943,12 +981,12 @@ export class BallRaceGame {
 
   private resetCameraForPhase(): void {
     if (this.phase === 'title') {
-      this.camera.position.set(145, 138, 145);
-      this.controls.target.set(0, 56, 0);
+      this.camera.position.set(340, 285, 340);
+      this.controls.target.set(0, 115, 0);
       this.controls.update();
     } else if (this.phase === 'lobby') {
-      this.camera.position.set(18, 124, 18);
-      this.controls.target.set(0, 110, 0);
+      this.camera.position.set(24, 258, 24);
+      this.controls.target.set(0, 242, 0);
       this.controls.update();
     } else if (this.phase === 'aiming') {
       this.focusCameraOnAim(this.activeAimPlayerIndex);
@@ -1034,6 +1072,7 @@ export class BallRaceGame {
       p.currentSpeed = speed;
       if (speed > p.maxSpeed) p.maxSpeed = speed;
       const radialDist = Math.hypot(tr.position.x, tr.position.z);
+      p.distanceToFinish = Math.max(0, Math.round(FINISH_RADIUS - radialDist));
       p.progress = Math.max(
         0,
         Math.min(1, (radialDist - START_RADIUS) / (FINISH_RADIUS - START_RADIUS))
@@ -1046,6 +1085,7 @@ export class BallRaceGame {
         p.finishTime = this.raceTime;
         p.finishRank = this.finishedCount;
         p.progress = 1;
+        p.distanceToFinish = 0;
         this.sound.playFinish(p.finishRank === 1);
         this.spawnBurst(tr.position, p.config.color, 20, 14);
         this.spawnBurst(tr.position, '#fbbf24', 14, 15);
@@ -1054,7 +1094,7 @@ export class BallRaceGame {
       }
 
       // 2. Check Out-of-Bounds
-      if (tr.position.y < -25 || radialDist > 195) {
+      if (tr.position.y < -35 || radialDist > 395) {
         p.status = 'dnf';
         p.dnfTime = this.raceTime;
         p.dnfReason = 'Off Mountain';
@@ -1108,42 +1148,30 @@ export class BallRaceGame {
   }
 
   private updateCamera(dt: number): void {
+    // Disable OrbitControls during aiming so dragging directly rotates your 360° launch direction
+    const shouldOrbit = this.phase === 'lobby' || this.phase === 'finished';
+    if (this.controls.enabled !== shouldOrbit) {
+      this.controls.enabled = shouldOrbit;
+      this.canvas.style.cursor = this.phase === 'aiming' ? 'grab' : '';
+    }
+
     if (this.phase === 'title') {
-      this.titleOrbitAngle += dt * 0.12;
-      const dist = 195;
+      this.titleOrbitAngle += dt * 0.1;
+      const dist = 390;
       this.camera.position.set(
         Math.cos(this.titleOrbitAngle) * dist,
-        135,
+        285,
         Math.sin(this.titleOrbitAngle) * dist
       );
-      this.controls.target.set(0, 52, 0);
+      this.controls.target.set(0, 110, 0);
       this.controls.update();
       return;
     }
 
-    if (this.phase === 'racing' && this.cameraMode !== 'free') {
-      let targetIdx = -1;
-
-      if (this.cameraMode === 'leader') {
-        let bestDist = -Infinity;
-        for (let i = 0; i < this.players.length; i++) {
-          if (this.players[i].status === 'racing') {
-            const mPos = this.ballMeshes[i].position;
-            const d = Math.hypot(mPos.x, mPos.z);
-            if (d > bestDist) {
-              bestDist = d;
-              targetIdx = i;
-            }
-          }
-        }
-        if (targetIdx === -1) {
-          const winnerIdx = this.players.findIndex((p) => p.finishRank === 1);
-          targetIdx = winnerIdx >= 0 ? winnerIdx : 0;
-        }
-      } else {
-        targetIdx = Number(this.cameraMode.slice(1));
-      }
-
+    if (this.phase === 'racing') {
+      // Always follow our own ball!
+      const mySlot = this.getMyControlledSlotId();
+      const targetIdx = mySlot >= 0 ? mySlot : 0;
       const ballMesh = this.ballMeshes[targetIdx];
       if (ballMesh) {
         const pos = ballMesh.position;
@@ -1160,11 +1188,11 @@ export class BallRaceGame {
         }
 
         this.camTargetPos.set(pos.x - rx * 23, pos.y + 14.5, pos.z - rz * 23);
-        this.camTargetLook.set(pos.x + rx * 14, pos.y - 3.5, pos.z + rz * 14);
+        this.camTargetLook.set(pos.x + rx * 16, pos.y - 4.0, pos.z + rz * 16);
 
-        const lerpAlpha = 1 - Math.exp(-4.8 * dt);
+        const lerpAlpha = 1 - Math.exp(-5.4 * dt);
         this.camera.position.lerp(this.camTargetPos, lerpAlpha);
-        this.controls.target.lerp(this.camTargetLook, lerpAlpha * 1.2);
+        this.controls.target.lerp(this.camTargetLook, lerpAlpha * 1.25);
       }
     }
 

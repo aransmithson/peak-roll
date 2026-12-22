@@ -117,4 +117,35 @@ export class Noise2D {
     }
     return sum / maxAmp;
   }
+
+  /**
+   * 2D Worley / Cellular noise returning { f1, edge } where:
+   * - f1 is distance to nearest cell feature point (~0..1.2)
+   * - edge is (f2 - f1), crisp 0 along tectonic ridge seams & cliff faults
+   */
+  worley(x: number, y: number): { f1: number; edge: number } {
+    const ix = Math.floor(x);
+    const iy = Math.floor(y);
+    let f1 = 10.0;
+    let f2 = 10.0;
+
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const cx = ix + dx;
+        const cy = iy + dy;
+        const h1 = this.perm[(this.perm[cx & 255] + (cy & 255)) & 255];
+        const h2 = this.perm[(h1 + 137) & 255];
+        const px = cx + h1 / 255.0;
+        const py = cy + h2 / 255.0;
+        const dist = Math.hypot(px - x, py - y);
+        if (dist < f1) {
+          f2 = f1;
+          f1 = dist;
+        } else if (dist < f2) {
+          f2 = dist;
+        }
+      }
+    }
+    return { f1, edge: f2 - f1 };
+  }
 }

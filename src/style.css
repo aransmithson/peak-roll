@@ -980,3 +980,409 @@ input[type='range'] {
   color: var(--text-muted);
   align-self: center;
 }
+
+/* =========================================================
+   NASCAR BROADCAST UI THEME OVERRIDES & TELEMETRY WIDGETS
+   ========================================================= */
+
+.checkered-bar {
+  height: 10px;
+  width: 100%;
+  border-radius: 4px;
+  background-image: repeating-conic-gradient(#f8fafc 0% 25%, #0b0f17 0% 50%);
+  background-size: 12px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.checkered-bar.thin {
+  height: 6px;
+  background-size: 8px 8px;
+}
+
+.brand.nascar-slant {
+  background: rgba(10, 14, 23, 0.92);
+  border-left: 4px solid #facc15;
+  border-radius: 6px;
+  transform: skewX(-8deg);
+}
+
+.brand.nascar-slant > * {
+  transform: skewX(8deg);
+}
+
+.brand-stripes {
+  display: inline-block;
+  width: 14px;
+  height: 18px;
+  background: linear-gradient(90deg, #facc15 0 33%, #ef4444 33% 66%, #38bdf8 66% 100%);
+  transform: skewX(-14deg) !important;
+  border-radius: 2px;
+}
+
+.brand-badge {
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  background: linear-gradient(135deg, #ffffff, #facc15);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.btn-nascar-yellow {
+  background: linear-gradient(135deg, #facc15, #eab308);
+  color: #0b0f17;
+  border-color: #fef08a;
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 16px rgba(250, 204, 21, 0.35);
+}
+
+.car-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  transform: skewX(-12deg);
+  font-style: italic;
+  font-weight: 900;
+  font-size: 13px;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  flex-shrink: 0;
+}
+
+.car-num.sm {
+  min-width: 24px;
+  height: 18px;
+  font-size: 11px;
+  padding: 0 4px;
+}
+
+/* --- NASCAR Left Scoring Pylon --- */
+.nascar-pylon {
+  position: fixed;
+  top: 16px;
+  left: 16px;
+  width: 268px;
+  background: rgba(10, 14, 23, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 4px solid #facc15;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+}
+
+.pylon-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 11px;
+  background: linear-gradient(90deg, #111827, #1e293b);
+  border-bottom: 2px solid #ef4444;
+}
+
+.pylon-flag {
+  font-size: 11px;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  padding: 3px 7px;
+  border-radius: 4px;
+}
+
+.pylon-flag.green {
+  background: rgba(34, 197, 94, 0.2);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.45);
+}
+
+.pylon-flag.checkered {
+  background: #facc15;
+  color: #0b0f17;
+}
+
+.pylon-clock {
+  font-size: 16px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.pylon-subhead {
+  display: grid;
+  grid-template-columns: 28px 1fr 40px 64px;
+  padding: 5px 10px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  background: rgba(255, 255, 255, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.pylon-subhead span:nth-child(3),
+.pylon-subhead span:nth-child(4) {
+  text-align: right;
+}
+
+.pylon-row {
+  display: grid;
+  grid-template-columns: 22px 30px 1fr 38px 66px;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 12px;
+}
+
+.pylon-row:last-child {
+  border-bottom: none;
+}
+
+.pylon-row.is-me-row {
+  background: rgba(250, 204, 21, 0.14);
+  border-left: 3px solid #facc15;
+}
+
+.pylon-row.is-dnf {
+  opacity: 0.55;
+}
+
+.pylon-pos {
+  font-weight: 900;
+  font-style: italic;
+  color: #facc15;
+  font-size: 13px;
+}
+
+.pylon-name {
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pylon-speed {
+  text-align: right;
+  font-size: 11px;
+  color: #38bdf8;
+}
+
+.pylon-dist {
+  text-align: right;
+  font-size: 11px;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+/* --- NASCAR Distance-to-Finish Track Bar --- */
+.distance-tracker-wrap {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 440px));
+  min-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.distance-tracker-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  color: #e2e8f0;
+  background: rgba(10, 14, 23, 0.9);
+  padding: 6px 12px;
+  border-radius: 6px 6px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-bottom: 2px solid #facc15;
+}
+
+.dt-title {
+  color: #facc15;
+  font-style: italic;
+}
+
+.distance-track-rail {
+  position: relative;
+  height: 54px;
+  background: rgba(10, 14, 23, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: none;
+  border-radius: 0 0 8px 8px;
+  padding: 0 18px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.distance-track-rail::before {
+  content: '';
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 32px;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #334155, #64748b 88%, #facc15 100%);
+}
+
+.dt-ticks {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  bottom: 3px;
+  display: flex;
+  justify-content: space-around;
+  font-size: 9px;
+  font-family: 'JetBrains Mono', monospace;
+  color: #64748b;
+}
+
+.dt-markers {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 0;
+  bottom: 0;
+}
+
+.dist-marker {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: left 0.08s linear;
+  z-index: 2;
+}
+
+.dist-marker.is-me {
+  z-index: 5;
+}
+
+.dist-marker.is-dnf {
+  opacity: 0.45;
+}
+
+.dist-marker-tag {
+  font-size: 9px;
+  font-weight: 700;
+  background: rgba(10, 14, 23, 0.92);
+  color: #f8fafc;
+  padding: 1px 4px;
+  border-radius: 4px;
+  border: 1px solid var(--accent);
+  white-space: nowrap;
+}
+
+.dist-marker-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 900;
+  font-style: italic;
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+}
+
+.dist-marker.is-me .dist-marker-dot {
+  border-color: #facc15;
+  transform: scale(1.15);
+}
+
+/* --- Bottom NASCAR Telemetry Pod --- */
+.telemetry-pod {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background: rgba(10, 14, 23, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 4px solid #facc15;
+  border-radius: 10px;
+  padding: 10px 20px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  pointer-events: auto;
+}
+
+.telem-driver {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.telem-driver-name {
+  font-weight: 800;
+  font-size: 14px;
+  font-style: italic;
+}
+
+.telem-cam-lock {
+  font-size: 10px;
+  font-weight: 700;
+  color: #facc15;
+  letter-spacing: 0.06em;
+}
+
+.telem-divider {
+  width: 1px;
+  height: 30px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.telem-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 68px;
+}
+
+.telem-label {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #94a3b8;
+}
+
+.telem-val {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.telem-val small {
+  font-size: 11px;
+  color: #94a3b8;
+}
+
+.accent-yellow {
+  color: #facc15;
+}
+
+.accent-cyan {
+  color: #38bdf8;
+}
+
+.nudge-slot {
+  bottom: 92px;
+}

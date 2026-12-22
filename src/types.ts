@@ -36,6 +36,7 @@ export interface PlayerState {
   maxSpeed: number;          // m/s
   currentSpeed: number;      // m/s
   progress: number;          // 0 to 1
+  distanceToFinish: number;  // meters remaining to finish ring
   stuckTimer: number;        // seconds below speed threshold
   nudgesLeft: number;        // max 3 nudges per race to escape traps
   nudgeCooldown: number;     // seconds until next nudge allowed

@@ -1,7 +1,7 @@
 import { BallRaceGame } from './game';
+import { FINISH_RADIUS } from './terrain';
 import {
   BALL_COLORS,
-  CameraMode,
   PlayerState,
   ballSizeToRadius,
   ballWeightToMass,
@@ -60,12 +60,7 @@ export class GameUI {
       if (e.key === ' ') {
         e.preventDefault();
         this.game.requestNudge();
-      } else if (e.key === '1') this.game.setCameraMode('p0');
-      else if (e.key === '2') this.game.setCameraMode('p1');
-      else if (e.key === '3') this.game.setCameraMode('p2');
-      else if (e.key === '4') this.game.setCameraMode('p3');
-      else if (e.key === '0' || e.key === 'l' || e.key === 'L') this.game.setCameraMode('leader');
-      else if (e.key === 'f' || e.key === 'F') this.game.setCameraMode('free');
+      }
     }
   };
 
@@ -118,8 +113,26 @@ export class GameUI {
       const clockEl = this.root.querySelector<HTMLElement>('#race-clock');
       if (clockEl) clockEl.textContent = formatTime(this.game.raceTime);
 
-      const boardEl = this.root.querySelector<HTMLElement>('#live-leaderboard');
-      if (boardEl) boardEl.innerHTML = this.buildLeaderboardRows();
+      const pylonEl = this.root.querySelector<HTMLElement>('#nascar-pylon-rows');
+      if (pylonEl) pylonEl.innerHTML = this.buildPylonRows();
+
+      const trackEl = this.root.querySelector<HTMLElement>('#distance-track-markers');
+      if (trackEl) trackEl.innerHTML = this.buildDistanceMarkers();
+
+      // Update driver telemetry pod for our own ball
+      const mySlot = this.game.getMyControlledSlotId();
+      const me = this.game.players[mySlot >= 0 ? mySlot : 0];
+      if (me) {
+        const speedEl = this.root.querySelector<HTMLElement>('#telem-speed');
+        const distEl = this.root.querySelector<HTMLElement>('#telem-dist');
+        const nudgeCountEl = this.root.querySelector<HTMLElement>('#telem-nudges');
+        if (speedEl) speedEl.textContent = String(Math.round(me.currentSpeed * 2.237)); // MPH
+        if (distEl) {
+          distEl.textContent =
+            me.status === 'finished' ? 'FINISHED' : `${me.distanceToFinish}m`;
+        }
+        if (nudgeCountEl) nudgeCountEl.textContent = `${me.nudgesLeft}/3`;
+      }
 
       const nudgeEl = this.root.querySelector<HTMLElement>('#nudge-slot');
       if (nudgeEl) {
@@ -134,8 +147,8 @@ export class GameUI {
               data-player="${sp.id}"
               ${onCd ? 'disabled' : ''}
             >
-              ⚡ ${onCd ? `Nudge (${sp.nudgeCooldown.toFixed(1)}s)` : `NUDGE ${sp.name.toUpperCase()}! (Space)`}
-              <span class="nudge-count">${sp.nudgesLeft} left</span>
+              ⚡ ${onCd ? `NUDGE COOLDOWN (${sp.nudgeCooldown.toFixed(1)}s)` : `STUCK? NUDGE BALL! (SPACE)`}
+              <span class="nudge-count">${sp.nudgesLeft} LEFT</span>
             </button>
           `;
           nudgeEl.querySelector<HTMLElement>('[data-action="nudge-ball"]')?.addEventListener('click', () => {
@@ -151,23 +164,24 @@ export class GameUI {
   private renderTopBar(extraRightHtml = ''): string {
     const roomBadge =
       this.game.mode === 'multi' && this.game.roomCode
-        ? `<span class="room-pill">ROOM ${escapeHtml(this.game.roomCode)}</span>
+        ? `<span class="room-pill">PIT ROOM ${escapeHtml(this.game.roomCode)}</span>
            <button class="btn btn-ghost btn-sm" data-action="copy-invite">
-             ${this.copiedInvite ? '✓ Copied!' : '📋 Invite Link'}
+             ${this.copiedInvite ? '✓ COPIED!' : '📋 INVITE LINK'}
            </button>`
         : '';
 
     return `
       <header class="top-bar">
-        <div class="brand">
-          <span class="brand-badge">PEAK ROLL</span>
-          <span class="seed-pill">Mountain #${this.game.seed}</span>
+        <div class="brand nascar-slant">
+          <span class="brand-stripes"></span>
+          <span class="brand-badge">PEAK ROLL CUP</span>
+          <span class="seed-pill">TRACK #${this.game.seed}</span>
           ${roomBadge}
         </div>
         <div class="top-actions">
           ${extraRightHtml}
           <button class="btn btn-ghost" data-action="toggle-mute">
-            ${this.game.sound.muted ? '🔇 Muted' : '🔊 Sound'}
+            ${this.game.sound.muted ? '🔇 MUTED' : '🔊 AUDIO'}
           </button>
         </div>
       </header>
@@ -183,29 +197,30 @@ export class GameUI {
     this.root.innerHTML = `
       <div class="title-overlay">
         <div class="title-card">
-          <div class="title-kicker">360° PROCEDURAL MOUNTAIN RACING</div>
+          <div class="checkered-bar"></div>
+          <div class="title-kicker">360° ALPINE DOWNHILL SERIES • ${FINISH_RADIUS}M DROP</div>
           <h1 class="title-logo">PEAK ROLL</h1>
           <p class="title-desc">
-            Customize your ball's size, weight &amp; color, pick any downward trail around the 360° summit, and race to the finish ring!
+            Tune your ball's size, weight &amp; paint in the Pit Garage, pick any downward canyon around the colossal 360° peak, and race to the checkered ring!
           </p>
 
           <div class="title-field">
-            <label for="player-name-input">YOUR RACER NAME</label>
+            <label for="player-name-input">DRIVER NAME</label>
             <input
               id="player-name-input"
               type="text"
               maxlength="18"
               value="${escapeHtml(this.game.playerName)}"
-              placeholder="Enter your name..."
+              placeholder="Enter driver name..."
             />
           </div>
 
           <div class="title-buttons">
-            <button class="btn btn-primary btn-lg" data-action="start-single" ${connecting ? 'disabled' : ''}>
-              🏔️ Single Player (vs Bots)
+            <button class="btn btn-nascar-yellow btn-lg" data-action="start-single" ${connecting ? 'disabled' : ''}>
+              🏁 SINGLE PLAYER (VS BOTS)
             </button>
             <button class="btn btn-launch btn-lg" data-action="create-multi" ${connecting ? 'disabled' : ''}>
-              ${connecting ? '⏳ Connecting...' : '🌐 Create Multiplayer Room'}
+              ${connecting ? '⏳ CONNECTING TO PIT ROOM...' : '🌐 CREATE MULTIPLAYER ROOM'}
             </button>
           </div>
 
@@ -214,11 +229,11 @@ export class GameUI {
               id="join-code-input"
               type="text"
               maxlength="10"
-              placeholder="Room Code (e.g. ALP42)"
+              placeholder="ROOM CODE (E.G. ALP42)"
               value="${escapeHtml(this.game.roomCode)}"
             />
             <button class="btn btn-secondary" data-action="join-multi" ${connecting ? 'disabled' : ''}>
-              🔑 Join Room
+              🔑 JOIN
             </button>
           </div>
 
@@ -276,7 +291,7 @@ export class GameUI {
           <div class="player-card ${p.ready ? 'is-ready' : ''} ${isMe ? 'is-me' : ''}" style="--accent:${p.config.color}">
             <div class="card-header">
               <div class="card-title">
-                <span class="color-dot" style="background:${p.config.color}"></span>
+                <span class="car-num" style="background:${p.config.color}">#${p.id + 1}</span>
                 <strong>${escapeHtml(p.name)}</strong>
                 ${isMe ? '<span class="you-tag">YOU</span>' : ''}
               </div>
@@ -286,13 +301,13 @@ export class GameUI {
                 data-player="${p.id}"
                 ${!canToggleBot ? 'disabled' : ''}
               >
-                ${p.isBot ? '🤖 Bot' : '👤 Human'}
+                ${p.isBot ? '🤖 AI' : '👤 DRIVER'}
               </button>
             </div>
 
             <div class="color-picker-row">
               <div class="swatch-row">${swatches}</div>
-              <label class="custom-color-wrap" title="Pick any custom color">
+              <label class="custom-color-wrap" title="Pick any custom paint color">
                 <input
                   type="color"
                   class="custom-color-input"
@@ -307,7 +322,7 @@ export class GameUI {
 
             <div class="slider-group">
               <div class="slider-label">
-                <span>Weight (±50%)</span>
+                <span>WEIGHT (±50%)</span>
                 <span class="mono" id="weight-val-${p.id}">${weightRel} · ${mass}kg</span>
               </div>
               <input
@@ -324,7 +339,7 @@ export class GameUI {
 
             <div class="slider-group">
               <div class="slider-label">
-                <span>Size (±50%)</span>
+                <span>SIZE (±50%)</span>
                 <span class="mono" id="size-val-${p.id}">${sizeRel} · ${radius}m</span>
               </div>
               <input
@@ -342,12 +357,12 @@ export class GameUI {
             <div class="card-footer">
               ${
                 p.isBot
-                  ? `<div class="bot-ready-badge">✓ Bot Ready</div>`
+                  ? `<div class="bot-ready-badge">✓ AI READY ON GRID</div>`
                   : canEdit
-                    ? `<button class="btn ${p.ready ? 'btn-ready-on' : 'btn-primary'} btn-full" data-action="toggle-ready" data-player="${p.id}">
-                        ${p.ready ? '✓ Ready! (Cancel)' : 'Ready Up'}
+                    ? `<button class="btn ${p.ready ? 'btn-ready-on' : 'btn-nascar-yellow'} btn-full" data-action="toggle-ready" data-player="${p.id}">
+                        ${p.ready ? '✓ READY ON GRID (CANCEL)' : '🏁 READY UP'}
                       </button>`
-                    : `<div class="bot-ready-badge" style="opacity:0.85">${p.ready ? '✓ Player Ready' : 'Customizing...'}</div>`
+                    : `<div class="bot-ready-badge" style="opacity:0.85">${p.ready ? '✓ DRIVER READY' : 'IN GARAGE...'}</div>`
               }
             </div>
           </div>
@@ -356,23 +371,23 @@ export class GameUI {
       .join('');
 
     const newMtnBtn = this.game.isHost()
-      ? `<button class="btn btn-secondary" data-action="new-mountain">🏔️ New Mountain</button>`
+      ? `<button class="btn btn-secondary" data-action="new-mountain">🏔️ NEW MOUNTAIN</button>`
       : '';
 
     this.root.innerHTML = `
       ${this.renderTopBar(
-        `${newMtnBtn}<button class="btn btn-ghost" data-action="go-title">← Title</button>`
+        `${newMtnBtn}<button class="btn btn-ghost" data-action="go-title">← TITLE</button>`
       )}
 
       <aside class="chat-panel">
         <div class="chat-header">
-          <span>💬 LOBBY CHAT</span>
+          <span>📻 PIT RADIO CHAT</span>
           <span class="chat-mode-tag">${isMulti ? 'LIVE ROOM' : 'LOCAL'}</span>
         </div>
         <div id="chat-messages" class="chat-messages">${this.buildChatItems()}</div>
         <form id="chat-form" class="chat-form">
-          <input id="chat-input" type="text" maxlength="200" placeholder="Type a message..." autocomplete="off" />
-          <button type="submit" class="btn btn-primary btn-sm">Send</button>
+          <input id="chat-input" type="text" maxlength="200" placeholder="Transmit to pit radio..." autocomplete="off" />
+          <button type="submit" class="btn btn-nascar-yellow btn-sm">SEND</button>
         </form>
       </aside>
 
@@ -398,30 +413,31 @@ export class GameUI {
       .map(
         (p) => `
         <div class="status-chip ${p.launched ? 'locked' : p.id === active.id ? 'active' : ''}">
-          <span class="color-dot" style="background:${p.config.color}"></span>
+          <span class="car-num sm" style="background:${p.config.color}">#${p.id + 1}</span>
           <span>${escapeHtml(p.name)}</span>
-          <span class="chip-state">${p.launched ? '✓ Locked' : p.id === active.id ? 'Aiming' : 'Waiting'}</span>
+          <span class="chip-state">${p.launched ? '✓ LOCKED' : p.id === active.id ? 'AIMING' : 'GRID'}</span>
         </div>
       `
       )
       .join('');
 
     const backBtn = this.game.isHost()
-      ? `<button class="btn btn-ghost" data-action="back-lobby">← Lobby</button>`
+      ? `<button class="btn btn-ghost" data-action="back-lobby">← GARAGE</button>`
       : '';
 
     this.root.innerHTML = `
       ${this.renderTopBar(backBtn)}
 
       <section class="aim-panel">
+        <div class="checkered-bar thin"></div>
         <div class="status-chips">${statusChips}</div>
 
         <div class="aim-controls">
           <div class="aim-header">
             <div class="aim-player-tag">
-              <span class="color-dot" style="background:${active.config.color}"></span>
+              <span class="car-num" style="background:${active.config.color}">#${active.id + 1}</span>
               <strong>${escapeHtml(active.name)}</strong> — ${
-                canAim ? 'Choose 360° Launch Direction' : 'Waiting for other players to launch...'
+                canAim ? 'SET 360° LAUNCH HEADING' : 'WAITING FOR GREEN FLAG...'
               }
             </div>
             <div id="aim-angle-value" class="mono angle-readout">${angleText}</div>
@@ -444,14 +460,14 @@ export class GameUI {
           </div>
 
           <div class="aim-footer">
-            <span class="key-hint">Keys: <strong>A / D</strong> or <strong>← / →</strong> to rotate 360° • <strong>Space</strong> to Launch • Drag to scout trails</span>
+            <span class="key-hint"><strong>Drag screen</strong>, <strong>A / D</strong>, or <strong>← / →</strong> to aim 360° • <strong>SPACE</strong> Launch</span>
             <button
               class="btn btn-launch"
               data-action="press-launch"
               data-player="${active.id}"
               ${!canAim ? 'disabled' : ''}
             >
-              ${canAim ? `🚀 LAUNCH ${escapeHtml(active.name.toUpperCase())}` : '✓ LOCKED IN'}
+              ${canAim ? `🏁 LAUNCH #${active.id + 1}` : '✓ LOCKED IN'}
             </button>
           </div>
         </div>
@@ -472,37 +488,57 @@ export class GameUI {
     });
   }
 
-  private buildLeaderboardRows(): string {
+  private buildPylonRows(): string {
     const sorted = this.getSortedPlayers();
+    const mySlot = this.game.getMyControlledSlotId();
+
     return sorted
       .map((p, idx) => {
-        const pct = Math.round(p.progress * 100);
-        const kmh = Math.round(p.currentSpeed * 3.6);
-        let statusText = `${pct}% • ${kmh} km/h`;
-        let rowClass = '';
+        const mph = Math.round(p.currentSpeed * 2.237);
+        const isMe = p.id === mySlot;
+        let gapText = `${p.distanceToFinish}m`;
+        let rowClass = isMe ? 'is-me-row' : '';
 
         if (p.status === 'finished') {
-          const medal = p.finishRank === 1 ? '🥇' : p.finishRank === 2 ? '🥈' : p.finishRank === 3 ? '🥉' : `#${p.finishRank}`;
-          statusText = `${medal} ${formatTime(p.finishTime)}`;
-          rowClass = 'is-finished';
+          gapText = `🏁 ${formatTime(p.finishTime)}`;
+          rowClass += ' is-finished';
         } else if (p.status === 'dnf') {
-          statusText = `⛔ ${p.dnfReason || 'DNF'} (${formatTime(p.dnfTime)})`;
-          rowClass = 'is-dnf';
+          gapText = 'OUT';
+          rowClass += ' is-dnf';
         }
 
         return `
-          <div class="lb-row ${rowClass}">
-            <div class="lb-top">
-              <div class="lb-name">
-                <span class="lb-pos">${idx + 1}</span>
-                <span class="color-dot" style="background:${p.config.color}"></span>
-                <span>${escapeHtml(p.name)}</span>
-              </div>
-              <span class="lb-stat mono">${statusText}</span>
-            </div>
-            <div class="lb-bar-track">
-              <div class="lb-bar-fill" style="width:${pct}%; background:${p.config.color}"></div>
-            </div>
+          <div class="pylon-row ${rowClass}">
+            <span class="pylon-pos">${idx + 1}</span>
+            <span class="car-num sm" style="background:${p.config.color}">#${p.id + 1}</span>
+            <span class="pylon-name">${escapeHtml(p.name)}</span>
+            <span class="pylon-speed mono">${p.status === 'racing' ? `${mph}` : '--'}</span>
+            <span class="pylon-dist mono">${gapText}</span>
+          </div>
+        `;
+      })
+      .join('');
+  }
+
+  private buildDistanceMarkers(): string {
+    const mySlot = this.game.getMyControlledSlotId();
+    return this.game.players
+      .map((p) => {
+        const pct = Math.max(0, Math.min(100, p.progress * 100));
+        const isMe = p.id === mySlot;
+        const label =
+          p.status === 'finished'
+            ? '🏁'
+            : p.status === 'dnf'
+              ? 'OUT'
+              : `${p.distanceToFinish}m`;
+        return `
+          <div
+            class="dist-marker ${isMe ? 'is-me' : ''} ${p.status === 'dnf' ? 'is-dnf' : ''}"
+            style="left:${pct}%; --accent:${p.config.color}"
+          >
+            <div class="dist-marker-tag mono">${label}</div>
+            <div class="dist-marker-dot" style="background:${p.config.color}">#${p.id + 1}</div>
           </div>
         `;
       })
@@ -511,59 +547,87 @@ export class GameUI {
 
   private renderRacing(): void {
     const winner = this.game.players.find((p) => p.finishRank === 1);
-    const camModes: Array<{ mode: CameraMode; label: string }> = [
-      { mode: 'leader', label: 'Auto Leader' },
-      { mode: 'p0', label: 'P1' },
-      { mode: 'p1', label: 'P2' },
-      { mode: 'p2', label: 'P3' },
-      { mode: 'p3', label: 'P4' },
-      { mode: 'free', label: 'Free Cam' },
-    ];
-
-    const camButtons = camModes
-      .map(
-        (c) => `
-          <button
-            class="cam-pill ${this.game.cameraMode === c.mode ? 'active' : ''}"
-            data-action="set-cam"
-            data-cam="${c.mode}"
-          >
-            ${c.label}
-          </button>
-        `
-      )
-      .join('');
+    const mySlot = this.game.getMyControlledSlotId();
+    const me = this.game.players[mySlot >= 0 ? mySlot : 0];
 
     this.root.innerHTML = `
       <div class="race-hud">
-        <aside class="leaderboard-panel">
-          <div class="lb-title">RACE STANDINGS</div>
-          <div id="live-leaderboard">${this.buildLeaderboardRows()}</div>
+        <!-- NASCAR Left Scoring Pylon -->
+        <aside class="nascar-pylon">
+          <div class="pylon-header">
+            <div class="pylon-flag ${winner ? 'checkered' : 'green'}">
+              ${winner ? '🏁 CHECKERED' : '🟢 GREEN FLAG'}
+            </div>
+            <div id="race-clock" class="pylon-clock mono">${formatTime(this.game.raceTime)}</div>
+          </div>
+          <div class="pylon-subhead">
+            <span>POS</span>
+            <span>DRIVER</span>
+            <span>MPH</span>
+            <span>TO GO</span>
+          </div>
+          <div id="nascar-pylon-rows">${this.buildPylonRows()}</div>
         </aside>
 
-        <div class="race-clock-wrap">
-          <div id="race-clock" class="race-clock mono">${formatTime(this.game.raceTime)}</div>
+        <!-- NASCAR Distance-to-Finish Live Track Representation -->
+        <div class="distance-tracker-wrap">
+          <div class="distance-tracker-header">
+            <span>🏔️ SUMMIT (${FINISH_RADIUS}m)</span>
+            <span class="dt-title">LIVE DISTANCE TO FINISH</span>
+            <span>🏁 FINISH (0m)</span>
+          </div>
+          <div class="distance-track-rail">
+            <div class="dt-ticks">
+              <span>250m</span><span>200m</span><span>150m</span><span>100m</span><span>50m</span>
+            </div>
+            <div id="distance-track-markers" class="dt-markers">
+              ${this.buildDistanceMarkers()}
+            </div>
+          </div>
           ${
             winner
-              ? `<div class="winner-toast">🏆 ${escapeHtml(winner.name)} WINS in ${formatTime(winner.finishTime)}!</div>`
+              ? `<div class="winner-toast">🏆 ${escapeHtml(winner.name)} TAKES THE CHECKERED FLAG IN ${formatTime(winner.finishTime)}!</div>`
               : ''
           }
         </div>
 
+        <!-- Top-Right Controls -->
         <div class="race-top-right">
           <button class="btn btn-ghost" data-action="toggle-mute">
             ${this.game.sound.muted ? '🔇' : '🔊'}
           </button>
           <button class="btn btn-secondary" data-action="force-finish">
-            Finish &amp; Results
+            🏁 END RACE
           </button>
         </div>
 
+        <!-- Stuck Ball Nudge Prompt -->
         <div id="nudge-slot" class="nudge-slot"></div>
 
-        <div class="camera-bar">
-          <span class="cam-label">CAM:</span>
-          ${camButtons}
+        <!-- Bottom NASCAR Driver Telemetry Pod (Camera Locked on Your Ball) -->
+        <div class="telemetry-pod">
+          <div class="telem-driver">
+            <span class="car-num" style="background:${me.config.color}">#${me.id + 1}</span>
+            <div class="telem-driver-info">
+              <div class="telem-driver-name">${escapeHtml(me.name)}</div>
+              <div class="telem-cam-lock">🎥 ON-BALL CAM LOCKED</div>
+            </div>
+          </div>
+          <div class="telem-divider"></div>
+          <div class="telem-metric">
+            <span class="telem-label">SPEED</span>
+            <div class="telem-val mono"><span id="telem-speed">0</span> <small>MPH</small></div>
+          </div>
+          <div class="telem-divider"></div>
+          <div class="telem-metric">
+            <span class="telem-label">TO FINISH</span>
+            <div class="telem-val mono accent-yellow" id="telem-dist">${me.distanceToFinish}m</div>
+          </div>
+          <div class="telem-divider"></div>
+          <div class="telem-metric">
+            <span class="telem-label">NUDGES</span>
+            <div class="telem-val mono accent-cyan" id="telem-nudges">${me.nudgesLeft}/3</div>
+          </div>
         </div>
       </div>
     `;
@@ -580,17 +644,17 @@ export class GameUI {
       .map((p, idx) => {
         const mass = ballWeightToMass(p.config.weight).toFixed(1);
         const radius = ballSizeToRadius(p.config.size).toFixed(2);
-        const topKmh = Math.round(p.maxSpeed * 3.6);
+        const topMph = Math.round(p.maxSpeed * 2.237);
         const place =
           p.status === 'finished'
             ? p.finishRank === 1
-              ? '🥇 1st'
+              ? '🥇 P1'
               : p.finishRank === 2
-                ? '🥈 2nd'
+                ? '🥈 P2'
                 : p.finishRank === 3
-                  ? '🥉 3rd'
-                  : `${p.finishRank}th`
-            : '⛔ DNF';
+                  ? '🥉 P3'
+                  : `P${p.finishRank}`
+            : '⛔ OUT';
 
         const timeDisplay =
           p.status === 'finished'
@@ -602,13 +666,13 @@ export class GameUI {
             <td class="place-cell">${place}</td>
             <td>
               <div class="table-player">
-                <span class="color-dot" style="background:${p.config.color}"></span>
+                <span class="car-num sm" style="background:${p.config.color}">#${p.id + 1}</span>
                 <strong>${escapeHtml(p.name)}</strong>
               </div>
             </td>
             <td class="mono">${mass}kg • ${radius}m</td>
-            <td class="mono">${topKmh} km/h</td>
-            <td class="mono">${Math.round(p.progress * 100)}%</td>
+            <td class="mono">${topMph} MPH</td>
+            <td class="mono">${p.distanceToFinish}m</td>
             <td class="mono time-cell">${timeDisplay}</td>
           </tr>
         `;
@@ -617,29 +681,30 @@ export class GameUI {
 
     const hostControls = this.game.isHost()
       ? `
-        <button class="btn btn-primary" data-action="race-again">🔁 Race Again (Same Mountain)</button>
-        <button class="btn btn-secondary" data-action="new-mountain">🏔️ New Mountain</button>
-        <button class="btn btn-ghost" data-action="back-lobby">⚙️ Back to Lobby</button>
+        <button class="btn btn-nascar-yellow" data-action="race-again">🔁 REMATCH (SAME TRACK)</button>
+        <button class="btn btn-secondary" data-action="new-mountain">🏔️ NEW MOUNTAIN</button>
+        <button class="btn btn-ghost" data-action="back-lobby">⚙️ PIT GARAGE</button>
       `
       : `<span class="waiting-host-note">Waiting for Room Host to start next race...</span>
-         <button class="btn btn-ghost" data-action="go-title">← Leave Room</button>`;
+         <button class="btn btn-ghost" data-action="go-title">← LEAVE ROOM</button>`;
 
     this.root.innerHTML = `
       ${this.renderTopBar()}
       <div class="results-backdrop">
         <div class="results-modal">
+          <div class="checkered-bar"></div>
           <div class="results-header">
-            <div class="results-kicker">MOUNTAIN #${this.game.seed} • RACE COMPLETE</div>
+            <div class="results-kicker">VICTORY LANE • TRACK #${this.game.seed}</div>
             <h2>
               ${
                 hasWinner
-                  ? `🏆 ${escapeHtml(winner.name)} Wins the Mountain!`
-                  : 'All Balls Stopped Before the Finish!'
+                  ? `🏆 ${escapeHtml(winner.name)} WINS THE MOUNTAIN!`
+                  : 'CAUTION: ALL BALLS STOPPED!'
               }
             </h2>
             ${
               hasWinner
-                ? `<p class="results-sub">Winning Time: <strong class="mono">${formatTime(winner.finishTime)}</strong></p>`
+                ? `<p class="results-sub">OFFICIAL TIME: <strong class="mono">${formatTime(winner.finishTime)}</strong></p>`
                 : ''
             }
           </div>
@@ -647,12 +712,12 @@ export class GameUI {
           <table class="results-table">
             <thead>
               <tr>
-                <th>Place</th>
-                <th>Racer</th>
-                <th>Ball Specs</th>
+                <th>Pos</th>
+                <th>Driver</th>
+                <th>Setup</th>
                 <th>Top Speed</th>
-                <th>Distance</th>
-                <th>Run Time</th>
+                <th>To Go</th>
+                <th>Official Time</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
@@ -667,7 +732,6 @@ export class GameUI {
   }
 
   private bindEvents(): void {
-    // Title screen inputs
     const nameInput = this.root.querySelector<HTMLInputElement>('#player-name-input');
     if (nameInput) {
       nameInput.addEventListener('input', () => {
@@ -675,7 +739,6 @@ export class GameUI {
       });
     }
 
-    // Lobby chat form
     const chatForm = this.root.querySelector<HTMLFormElement>('#chat-form');
     if (chatForm) {
       chatForm.addEventListener('submit', (e) => {
@@ -770,9 +833,6 @@ export class GameUI {
             break;
           case 'press-launch':
             this.game.pressLaunch(playerId);
-            break;
-          case 'set-cam':
-            this.game.setCameraMode(el.dataset.cam as CameraMode);
             break;
           case 'force-finish':
             this.game.forceFinishRace();
