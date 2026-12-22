@@ -1541,3 +1541,28 @@ input[type='range'] {
     display: none;
   }
 }
+
+/* --- Jed In Arcade Corner Link --- */
+.jedin-badge {
+  position: fixed;
+  bottom: 14px;
+  right: 16px;
+  z-index: 30;
+  display: block;
+  pointer-events: auto;
+  transition: transform 0.16s ease, filter 0.16s ease, opacity 0.16s ease;
+  opacity: 0.92;
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.55));
+}
+
+.jedin-badge img {
+  display: block;
+  height: 46px;
+  width: auto;
+}
+
+.jedin-badge:hover {
+  opacity: 1;
+  transform: scale(1.06) translateY(-2px);
+  filter: drop-shadow(0 6px 18px rgba(236, 72, 153, 0.55));
+}
