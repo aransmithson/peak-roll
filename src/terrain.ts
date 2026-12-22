@@ -10,6 +10,10 @@ export const START_RADIUS = 6.0;
 export const FINISH_RADIUS = 950;
 export const PEAK_HEIGHT = 300.0;
 
+export const PLATFORM_RADIUS = 10.5;
+export const PLATFORM_THICKNESS = 1.6;
+export const PLATFORM_TOP_Y = PEAK_HEIGHT + 7.5; // Elevated 7.5m above the peak!
+
 export interface MountainData {
   seed: number;
   group: THREE.Group;
@@ -772,13 +776,134 @@ export function generateMountain(seed: number): MountainData {
 
   group.add(cloudGroup);
 
-  // --- Summit Starting Grid Pads ---
-  const startPositions: THREE.Vector3[] = [];
-  const padGeom = new THREE.CylinderGeometry(1.65, 1.85, 0.4, 16);
-  const padMat = new THREE.MeshStandardMaterial({
-    color: '#111827',
-    roughness: 0.4,
+  // --- Elevated 360° Summit Launch Platform ---
+  const platformGroup = new THREE.Group();
+  const deckCenterY = PLATFORM_TOP_Y - PLATFORM_THICKNESS * 0.5;
+
+  // Painted deck top texture (dark carbon asphalt + NASCAR yellow rim + 360° compass ticks)
+  const deckCanvas = document.createElement('canvas');
+  deckCanvas.width = 512;
+  deckCanvas.height = 512;
+  const dctx = deckCanvas.getContext('2d')!;
+  dctx.fillStyle = '#141923';
+  dctx.fillRect(0, 0, 512, 512);
+
+  // Subtle concentric rings
+  dctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+  dctx.lineWidth = 3;
+  for (const rad of [95, 165, 220]) {
+    dctx.beginPath();
+    dctx.arc(256, 256, rad, 0, Math.PI * 2);
+    dctx.stroke();
+  }
+
+  // Yellow & black NASCAR caution edge around the 360° launch rim
+  dctx.strokeStyle = '#facc15';
+  dctx.lineWidth = 14;
+  dctx.beginPath();
+  dctx.arc(256, 256, 244, 0, Math.PI * 2);
+  dctx.stroke();
+
+  // Compass tick marks around outer edge
+  dctx.strokeStyle = '#0f172a';
+  dctx.lineWidth = 6;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    dctx.beginPath();
+    dctx.moveTo(256 + Math.cos(a) * 236, 256 + Math.sin(a) * 236);
+    dctx.lineTo(256 + Math.cos(a) * 252, 256 + Math.sin(a) * 252);
+    dctx.stroke();
+  }
+
+  // Center medallion
+  dctx.fillStyle = '#0b0f17';
+  dctx.beginPath();
+  dctx.arc(256, 256, 68, 0, Math.PI * 2);
+  dctx.fill();
+  dctx.strokeStyle = '#facc15';
+  dctx.lineWidth = 4;
+  dctx.stroke();
+  dctx.fillStyle = '#f8fafc';
+  dctx.font = 'italic 900 22px Outfit, sans-serif';
+  dctx.textAlign = 'center';
+  dctx.textBaseline = 'middle';
+  dctx.fillText('PEAK', 256, 244);
+  dctx.fillStyle = '#facc15';
+  dctx.fillText('LAUNCH', 256, 268);
+
+  const deckTex = new THREE.CanvasTexture(deckCanvas);
+  deckTex.colorSpace = THREE.SRGBColorSpace;
+
+  const deckGeom = new THREE.CylinderGeometry(
+    PLATFORM_RADIUS,
+    PLATFORM_RADIUS * 0.94,
+    PLATFORM_THICKNESS,
+    40
+  );
+  const deckSideMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    roughness: 0.45,
     metalness: 0.65,
+  });
+  const deckTopMat = new THREE.MeshStandardMaterial({
+    map: deckTex,
+    roughness: 0.55,
+    metalness: 0.25,
+  });
+  const deckMesh = new THREE.Mesh(deckGeom, [deckSideMat, deckTopMat, deckSideMat]);
+  deckMesh.position.set(0, deckCenterY, 0);
+  deckMesh.castShadow = true;
+  deckMesh.receiveShadow = true;
+  platformGroup.add(deckMesh);
+
+  // Glowing yellow underside trim ring
+  const rimGeom = new THREE.TorusGeometry(PLATFORM_RADIUS * 0.98, 0.22, 8, 48);
+  rimGeom.rotateX(Math.PI / 2);
+  const rimMat = new THREE.MeshStandardMaterial({
+    color: '#facc15',
+    emissive: '#facc15',
+    emissiveIntensity: 0.35,
+    roughness: 0.35,
+  });
+  const rimMesh = new THREE.Mesh(rimGeom, rimMat);
+  rimMesh.position.set(0, PLATFORM_TOP_Y - PLATFORM_THICKNESS + 0.15, 0);
+  platformGroup.add(rimMesh);
+
+  // Central steel core column + 6 angled support legs anchored deep into the mountain peak
+  const legMat = new THREE.MeshStandardMaterial({
+    color: '#334155',
+    roughness: 0.5,
+    metalness: 0.72,
+  });
+  const coreGeom = new THREE.CylinderGeometry(2.2, 3.0, 18, 12);
+  const coreMesh = new THREE.Mesh(coreGeom, legMat);
+  coreMesh.position.set(0, PLATFORM_TOP_Y - PLATFORM_THICKNESS - 8.5, 0);
+  coreMesh.castShadow = true;
+  coreMesh.receiveShadow = true;
+  platformGroup.add(coreMesh);
+
+  const legGeom = new THREE.CylinderGeometry(0.55, 0.85, 20, 8);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const lx = Math.sin(a) * (PLATFORM_RADIUS * 0.72);
+    const lz = Math.cos(a) * (PLATFORM_RADIUS * 0.72);
+    const leg = new THREE.Mesh(legGeom, legMat);
+    leg.position.set(lx, PLATFORM_TOP_Y - PLATFORM_THICKNESS - 9.0, lz);
+    leg.castShadow = true;
+    leg.receiveShadow = true;
+    platformGroup.add(leg);
+  }
+
+  group.add(platformGroup);
+  disposables.push(deckTex, deckGeom, deckSideMat, deckTopMat, rimGeom, rimMat, legMat, coreGeom, legGeom);
+
+  // --- Summit Starting Grid Pads (sitting on top of the elevated platform) ---
+  const startPositions: THREE.Vector3[] = [];
+  const padGeom = new THREE.CylinderGeometry(1.65, 1.85, 0.28, 16);
+  const padMat = new THREE.MeshStandardMaterial({
+    color: '#0f172a',
+    roughness: 0.35,
+    metalness: 0.7,
   });
   disposables.push(padGeom, padMat);
 
@@ -786,11 +911,11 @@ export function generateMountain(seed: number): MountainData {
     const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
     const sx = Math.sin(a) * START_RADIUS;
     const sz = Math.cos(a) * START_RADIUS;
-    const sy = sampleHeight(sx, sz);
+    const sy = PLATFORM_TOP_Y;
     startPositions.push(new THREE.Vector3(sx, sy, sz));
 
     const pad = new THREE.Mesh(padGeom, padMat);
-    pad.position.set(sx, sy + 0.05, sz);
+    pad.position.set(sx, sy + 0.1, sz);
     pad.receiveShadow = true;
     pad.castShadow = true;
     group.add(pad);

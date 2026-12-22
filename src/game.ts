@@ -1015,8 +1015,8 @@ export class BallRaceGame {
       this.controls.target.set(0, 145, 0);
       this.controls.update();
     } else if (this.phase === 'lobby') {
-      this.camera.position.set(28, 318, 28);
-      this.controls.target.set(0, 300, 0);
+      this.camera.position.set(30, 326, 30);
+      this.controls.target.set(0, 308, 0);
       this.controls.update();
     } else if (this.phase === 'aiming') {
       this.focusCameraOnAim(this.activeAimPlayerIndex);

@@ -1,6 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import { MountainData } from './terrain';
+import {
+  MountainData,
+  PLATFORM_RADIUS,
+  PLATFORM_THICKNESS,
+  PLATFORM_TOP_Y,
+} from './terrain';
 import { PlayerState, ballSizeToRadius, ballWeightToMass } from './types';
 
 export interface CollisionEventInfo {
@@ -45,6 +50,16 @@ export class PhysicsWorld {
       .setFriction(0.58)
       .setRestitution(0.22);
     this.world.createCollider(terrainDesc);
+
+    // 1b. Elevated Summit Starting Platform Collider
+    const platformDesc = RAPIER.ColliderDesc.cylinder(
+      PLATFORM_THICKNESS * 0.5,
+      PLATFORM_RADIUS
+    )
+      .setTranslation(0, PLATFORM_TOP_Y - PLATFORM_THICKNESS * 0.5, 0)
+      .setFriction(0.45)
+      .setRestitution(0.2);
+    this.world.createCollider(platformDesc);
 
     // 2. Tree Trunk Colliders (Cylinders)
     for (const tr of mountain.trees) {
