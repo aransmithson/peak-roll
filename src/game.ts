@@ -133,6 +133,7 @@ export class BallRaceGame {
       onChat: (msg) => {
         this.chatMessages.push(msg);
         if (this.chatMessages.length > 60) this.chatMessages = this.chatMessages.slice(-60);
+        this.sound.playChatPing();
         this.onHudTick();
       },
       onStartRace: (state) => {
@@ -272,6 +273,7 @@ export class BallRaceGame {
   }
 
   public returnToTitle(): void {
+    this.sound.stopRaceLoops();
     this.mp.disconnect();
     this.mode = 'single';
     this.roomCode = '';
@@ -885,6 +887,7 @@ export class BallRaceGame {
     this.aimArrows.forEach((a) => (a.visible = false));
     this.physics.spawnAndLaunchBalls(this.players, this.mountain.startPositions);
     this.sound.playLaunch();
+    this.sound.startRaceLoops();
     this.onStateChange();
   }
 
@@ -931,7 +934,7 @@ export class BallRaceGame {
     p.nudgesLeft--;
     p.nudgeCooldown = 1.5;
     p.stuckTimer = 0;
-    this.sound.playClick(760);
+    this.sound.playNudge();
     this.spawnBurst(pos, '#38bdf8', 14, 10);
     this.onHudTick();
   }
@@ -944,6 +947,7 @@ export class BallRaceGame {
 
   public forceFinishRace(): void {
     if (this.phase !== 'racing') return;
+    this.sound.stopRaceLoops();
     for (const p of this.players) {
       if (p.status === 'racing') {
         p.status = 'dnf';
@@ -965,6 +969,7 @@ export class BallRaceGame {
   }
 
   public returnToLobby(playSfx = true): void {
+    this.sound.stopRaceLoops();
     if (playSfx) this.sound.playClick(440);
     if (this.mode === 'multi') {
       if (this.isHost()) this.mp.send({ type: 'back_lobby' });
@@ -1179,8 +1184,19 @@ export class BallRaceGame {
       if (this.finishDelayTimer <= 0) {
         this.phase = 'finished';
         this.finishDelayTimer = null;
+        this.sound.stopRaceLoops();
         this.onStateChange();
       }
+    }
+
+    // Update continuous rolling + wind loops based on our own ball's live speed & elevation
+    const mySlot = this.getMyControlledSlotId();
+    const myMesh = this.ballMeshes[mySlot >= 0 ? mySlot : 0];
+    const myPlayer = this.players[mySlot >= 0 ? mySlot : 0];
+    if (myMesh && myPlayer && myPlayer.status === 'racing') {
+      this.sound.updateRaceAudio(myPlayer.currentSpeed, myMesh.position.y);
+    } else {
+      this.sound.updateRaceAudio(0, 0);
     }
   }
 

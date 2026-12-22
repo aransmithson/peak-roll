@@ -815,7 +815,7 @@ export class GameUI {
             break;
           }
           case 'toggle-mute':
-            this.game.sound.muted = !this.game.sound.muted;
+            this.game.sound.setMuted(!this.game.sound.muted);
             this.render();
             break;
           case 'new-mountain':
