@@ -142,9 +142,7 @@ export class BallRaceGame {
         this.applyRemoteRoomState(state, this.mp.mySlotId);
         this.startRace();
       },
-      onNudge: (slotId, jitterSeed) => {
-        this.applyNudgePhysics(slotId, jitterSeed);
-      },
+      onNudge: () => {},
       onRaceSnapshot: (balls) => {
         if (!this.isHost() && this.phase === 'racing') {
           for (const b of balls) {
@@ -1157,8 +1155,7 @@ export class BallRaceGame {
             }
           } else {
             p.stuckTimer += dt;
-            const maxStuck = p.nudgesLeft > 0 ? 6.0 : 3.4;
-            if (p.stuckTimer >= maxStuck) {
+            if (p.stuckTimer >= 3.5) {
               p.status = 'dnf';
               p.dnfTime = this.raceTime;
               p.dnfReason = 'Stopped / Trapped';

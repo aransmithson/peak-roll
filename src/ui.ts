@@ -57,10 +57,7 @@ export class GameUI {
         this.game.pressLaunch(active.id);
       }
     } else if (this.game.phase === 'racing') {
-      if (e.key === ' ') {
-        e.preventDefault();
-        this.game.requestNudge();
-      }
+      // Racing keyboard shortcuts reserved here if needed
     }
   };
 
@@ -125,37 +122,10 @@ export class GameUI {
       if (me) {
         const speedEl = this.root.querySelector<HTMLElement>('#telem-speed');
         const distEl = this.root.querySelector<HTMLElement>('#telem-dist');
-        const nudgeCountEl = this.root.querySelector<HTMLElement>('#telem-nudges');
         if (speedEl) speedEl.textContent = String(Math.round(me.currentSpeed * 2.237)); // MPH
         if (distEl) {
           distEl.textContent =
             me.status === 'finished' ? 'FINISHED' : `${me.distanceToFinish}m`;
-        }
-        if (nudgeCountEl) nudgeCountEl.textContent = `${me.nudgesLeft}/3`;
-      }
-
-      const nudgeEl = this.root.querySelector<HTMLElement>('#nudge-slot');
-      if (nudgeEl) {
-        const stuckId = this.game.getStuckHumanPlayerId();
-        if (stuckId >= 0) {
-          const sp = this.game.players[stuckId];
-          const onCd = sp.nudgeCooldown > 0;
-          nudgeEl.innerHTML = `
-            <button
-              class="btn btn-nudge"
-              data-action="nudge-ball"
-              data-player="${sp.id}"
-              ${onCd ? 'disabled' : ''}
-            >
-              ⚡ ${onCd ? `NUDGE COOLDOWN (${sp.nudgeCooldown.toFixed(1)}s)` : `STUCK? NUDGE BALL! (SPACE)`}
-              <span class="nudge-count">${sp.nudgesLeft} LEFT</span>
-            </button>
-          `;
-          nudgeEl.querySelector<HTMLElement>('[data-action="nudge-ball"]')?.addEventListener('click', () => {
-            this.game.requestNudge(sp.id);
-          });
-        } else {
-          nudgeEl.innerHTML = '';
         }
       }
     }
@@ -212,22 +182,14 @@ export class GameUI {
             <div class="checkered-bar"></div>
 
             <div class="title-header-block">
-              <div class="title-kicker">360° PROCEDURAL DOWNHILL RACING</div>
               <h1 class="title-logo">PEAK ROLL</h1>
               <p class="title-desc">
-                Launch from the 300m summit down any eroded canyon around the mountain. Tune your ball's size, weight &amp; paint, then beat 3 rivals to the checkered ring.
+                Launch from the summit down any side of the mountain. Tune your ball's size, weight &amp; color, then race 3 rivals to the finish ring.
               </p>
             </div>
 
-            <div class="title-feature-pills">
-              <span>🏔️ 950M DROP</span>
-              <span>🧭 360° LAUNCH</span>
-              <span>⚡ STUCK NUDGE</span>
-              <span>🌐 LIVE ROOMS</span>
-            </div>
-
             <div class="title-field">
-              <label for="player-name-input">DRIVER CALLSIGN</label>
+              <label for="player-name-input">DRIVER NAME</label>
               <input
                 id="player-name-input"
                 type="text"
@@ -248,7 +210,7 @@ export class GameUI {
               </button>
             </div>
 
-            <div class="join-divider"><span>OR JOIN A FRIEND'S PIT ROOM</span></div>
+            <div class="join-divider"><span>OR JOIN A FRIEND'S ROOM</span></div>
 
             <div class="join-row">
               <input
@@ -270,9 +232,7 @@ export class GameUI {
         <div class="title-footer-bar">
           <span><strong>AIM:</strong> Drag Screen / A-D / ←-→</span>
           <span>•</span>
-          <span><strong>LAUNCH &amp; NUDGE:</strong> Spacebar</span>
-          <span>•</span>
-          <span><strong>ENGINE:</strong> Three.js + Rapier3D</span>
+          <span><strong>LAUNCH:</strong> Spacebar</span>
         </div>
       </div>
     `;
@@ -642,9 +602,6 @@ export class GameUI {
           </button>
         </div>
 
-        <!-- Stuck Ball Nudge Prompt -->
-        <div id="nudge-slot" class="nudge-slot"></div>
-
         <!-- Bottom NASCAR Driver Telemetry Pod (Camera Locked on Your Ball) -->
         <div class="telemetry-pod">
           <div class="telem-driver">
@@ -663,11 +620,6 @@ export class GameUI {
           <div class="telem-metric">
             <span class="telem-label">TO FINISH</span>
             <div class="telem-val mono accent-yellow" id="telem-dist">${me.distanceToFinish}m</div>
-          </div>
-          <div class="telem-divider"></div>
-          <div class="telem-metric">
-            <span class="telem-label">NUDGES</span>
-            <div class="telem-val mono accent-cyan" id="telem-nudges">${me.nudgesLeft}/3</div>
           </div>
         </div>
       </div>
