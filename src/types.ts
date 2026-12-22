@@ -13,7 +13,7 @@ export interface ChatMessage {
 
 export type PlayerStatus = 'waiting' | 'racing' | 'finished' | 'dnf';
 
-export type CameraMode = 'leader' | 'p0' | 'p1' | 'p2' | 'p3' | 'free';
+export type CameraMode = 'overhead' | 'p0' | 'p1' | 'p2' | 'p3';
 
 export interface BallConfig {
   color: string;

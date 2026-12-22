@@ -38,7 +38,7 @@ export class BallRaceGame {
   public seed = 1042;
   public mode: GameMode = 'single';
   public phase: GamePhase = 'title';
-  public cameraMode: CameraMode = 'leader';
+  public cameraMode: CameraMode = 'p0';
   public raceTime = 0;
   public finishedCount = 0;
   public players: PlayerState[] = [];
@@ -1238,36 +1238,92 @@ export class BallRaceGame {
     }
 
     if (this.phase === 'racing') {
-      // Always follow our own ball!
-      const mySlot = this.getMyControlledSlotId();
-      const targetIdx = mySlot >= 0 ? mySlot : 0;
-      const ballMesh = this.ballMeshes[targetIdx];
-      if (ballMesh) {
-        const pos = ballMesh.position;
-        const r = Math.hypot(pos.x, pos.z);
-        let rx = 0;
-        let rz = 1;
-        if (r > 0.5) {
-          rx = pos.x / r;
-          rz = pos.z / r;
-        } else {
-          const rad = (this.players[targetIdx].launchAngle * Math.PI) / 180;
-          rx = Math.sin(rad);
-          rz = Math.cos(rad);
+      if (this.cameraMode === 'overhead') {
+        // Dynamically frame all 4 balls in one high overhead helicopter view
+        let minX = Infinity,
+          maxX = -Infinity,
+          minZ = Infinity,
+          maxZ = -Infinity,
+          sumY = 0;
+        let count = 0;
+        for (let i = 0; i < this.ballMeshes.length; i++) {
+          const pos = this.ballMeshes[i].position;
+          if (pos.x < minX) minX = pos.x;
+          if (pos.x > maxX) maxX = pos.x;
+          if (pos.z < minZ) minZ = pos.z;
+          if (pos.z > maxZ) maxZ = pos.z;
+          sumY += pos.y;
+          count++;
         }
+        const cx = count > 0 ? (minX + maxX) * 0.5 : 0;
+        const cz = count > 0 ? (minZ + maxZ) * 0.5 : 0;
+        const cy = count > 0 ? sumY / count : 150;
+        const span = Math.max(maxX - minX, maxZ - minZ, 40);
+        const altitude = Math.max(210, span * 1.18 + 110);
 
-        this.camTargetPos.set(pos.x - rx * 23, pos.y + 14.5, pos.z - rz * 23);
-        this.camTargetLook.set(pos.x + rx * 16, pos.y - 4.0, pos.z + rz * 16);
+        this.camTargetPos.set(cx, cy + altitude, cz + altitude * 0.14);
+        this.camTargetLook.set(cx, cy, cz);
 
-        const lerpAlpha = 1 - Math.exp(-5.4 * dt);
+        const lerpAlpha = 1 - Math.exp(-3.8 * dt);
         this.camera.position.lerp(this.camTargetPos, lerpAlpha);
-        this.controls.target.lerp(this.camTargetLook, lerpAlpha * 1.25);
+        this.controls.target.lerp(this.camTargetLook, lerpAlpha * 1.2);
 
-        // Move directional sun shadow box with our ball for crisp shadows across all 2.2km
-        this.sunTarget.position.copy(pos);
-        this.sunLight.position.set(pos.x + 220, pos.y + 340, pos.z - 140);
+        // Keep sun shadow centered on the pack
+        this.sunTarget.position.set(cx, cy, cz);
+        this.sunLight.position.set(cx + 220, cy + 420, cz - 140);
+      } else {
+        // Chase view on selected ball (defaults to our own ball)
+        const parsed = Number(this.cameraMode.slice(1));
+        const targetIdx = Number.isFinite(parsed) && parsed >= 0 && parsed < 4 ? parsed : 0;
+        const ballMesh = this.ballMeshes[targetIdx];
+        if (ballMesh) {
+          const pos = ballMesh.position;
+          const r = Math.hypot(pos.x, pos.z);
+          let rx = 0;
+          let rz = 1;
+          if (r > 0.5) {
+            rx = pos.x / r;
+            rz = pos.z / r;
+          } else {
+            const rad = (this.players[targetIdx].launchAngle * Math.PI) / 180;
+            rx = Math.sin(rad);
+            rz = Math.cos(rad);
+          }
+
+          this.camTargetPos.set(pos.x - rx * 23, pos.y + 14.5, pos.z - rz * 23);
+          this.camTargetLook.set(pos.x + rx * 16, pos.y - 4.0, pos.z + rz * 16);
+
+          const lerpAlpha = 1 - Math.exp(-5.4 * dt);
+          this.camera.position.lerp(this.camTargetPos, lerpAlpha);
+          this.controls.target.lerp(this.camTargetLook, lerpAlpha * 1.25);
+
+          // Move directional sun shadow box with followed ball for crisp shadows
+          this.sunTarget.position.copy(pos);
+          this.sunLight.position.set(pos.x + 220, pos.y + 340, pos.z - 140);
+        }
+      }
+
+      // Scale ball markers dynamically so all 4 balls are super clear in overhead view
+      for (let i = 0; i < this.ballLabels.length; i++) {
+        const label = this.ballLabels[i];
+        const mesh = this.ballMeshes[i];
+        if (!label || !mesh) continue;
+        if (this.cameraMode === 'overhead') {
+          const distToCam = this.camera.position.distanceTo(mesh.position);
+          const s = Math.max(1.2, distToCam * 0.052);
+          label.scale.set(4.8 * s, 1.35 * s, 1);
+          label.position.set(mesh.position.x, mesh.position.y + 6 + s * 2.2, mesh.position.z);
+        } else {
+          const radius = ballSizeToRadius(this.players[i].config.size);
+          label.scale.set(4.8, 1.35, 1);
+          label.position.set(mesh.position.x, mesh.position.y + radius + 2.1, mesh.position.z);
+        }
       }
     } else {
+      // Reset marker scale outside racing
+      for (let i = 0; i < this.ballLabels.length; i++) {
+        this.ballLabels[i]?.scale.set(4.8, 1.35, 1);
+      }
       // Keep shadow box crisp around the summit during lobby & aiming
       this.sunTarget.position.set(0, 300, 0);
       this.sunLight.position.set(220, 620, -140);

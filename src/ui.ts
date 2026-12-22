@@ -2,6 +2,7 @@ import { BallRaceGame } from './game';
 import { FINISH_RADIUS } from './terrain';
 import {
   BALL_COLORS,
+  CameraMode,
   PlayerState,
   ballSizeToRadius,
   ballWeightToMass,
@@ -57,7 +58,15 @@ export class GameUI {
         this.game.pressLaunch(active.id);
       }
     } else if (this.game.phase === 'racing') {
-      // Racing keyboard shortcuts reserved here if needed
+      if (e.key === '1') this.game.setCameraMode('p0');
+      else if (e.key === '2') this.game.setCameraMode('p1');
+      else if (e.key === '3') this.game.setCameraMode('p2');
+      else if (e.key === '4') this.game.setCameraMode('p3');
+      else if (e.key === 'o' || e.key === 'O') this.game.setCameraMode('overhead');
+      else if (e.key === '0' || e.key === 'm' || e.key === 'M') {
+        const mySlot = this.game.getMyControlledSlotId();
+        this.game.setCameraMode(`p${mySlot >= 0 ? mySlot : 0}` as CameraMode);
+      }
     }
   };
 
@@ -116,9 +125,15 @@ export class GameUI {
       const trackEl = this.root.querySelector<HTMLElement>('#distance-track-markers');
       if (trackEl) trackEl.innerHTML = this.buildDistanceMarkers();
 
-      // Update driver telemetry pod for our own ball
+      // Update driver telemetry pod for currently watched ball (or our own ball in overhead)
       const mySlot = this.game.getMyControlledSlotId();
-      const me = this.game.players[mySlot >= 0 ? mySlot : 0];
+      const watchedIdx =
+        this.game.cameraMode === 'overhead'
+          ? mySlot >= 0
+            ? mySlot
+            : 0
+          : Number(this.game.cameraMode.slice(1));
+      const me = this.game.players[watchedIdx >= 0 && watchedIdx < 4 ? watchedIdx : 0];
       if (me) {
         const speedEl = this.root.querySelector<HTMLElement>('#telem-speed');
         const distEl = this.root.querySelector<HTMLElement>('#telem-dist');
@@ -551,7 +566,33 @@ export class GameUI {
   private renderRacing(): void {
     const winner = this.game.players.find((p) => p.finishRank === 1);
     const mySlot = this.game.getMyControlledSlotId();
-    const me = this.game.players[mySlot >= 0 ? mySlot : 0];
+    const myCamMode = `p${mySlot >= 0 ? mySlot : 0}` as CameraMode;
+    const watchedIdx =
+      this.game.cameraMode === 'overhead'
+        ? mySlot >= 0
+          ? mySlot
+          : 0
+        : Number(this.game.cameraMode.slice(1));
+    const watched = this.game.players[watchedIdx >= 0 && watchedIdx < 4 ? watchedIdx : 0];
+
+    const ballCamButtons = this.game.players
+      .map((p) => {
+        const mode = `p${p.id}` as CameraMode;
+        const isActive = this.game.cameraMode === mode;
+        const isMine = p.id === mySlot;
+        return `
+          <button
+            class="cam-pill ball-cam-pill ${isActive ? 'active' : ''}"
+            data-action="set-cam"
+            data-cam="${mode}"
+            title="Follow ${escapeHtml(p.name)}"
+          >
+            <span class="color-dot" style="background:${p.config.color}"></span>
+            <span>#${p.id + 1}${isMine ? ' (You)' : ''}</span>
+          </button>
+        `;
+      })
+      .join('');
 
     this.root.innerHTML = `
       <div class="race-hud">
@@ -604,24 +645,46 @@ export class GameUI {
           </button>
         </div>
 
-        <!-- Bottom NASCAR Driver Telemetry Pod (Camera Locked on Your Ball) -->
-        <div class="telemetry-pod">
-          <div class="telem-driver">
-            <span class="car-num" style="background:${me.config.color}">#${me.id + 1}</span>
-            <div class="telem-driver-info">
-              <div class="telem-driver-name">${escapeHtml(me.name)}</div>
-              <div class="telem-cam-lock">🎥 ON-BALL CAM LOCKED</div>
+        <!-- Bottom Camera Switcher & Telemetry Dock -->
+        <div class="race-bottom-dock">
+          <div class="cam-switcher-bar">
+            <button
+              class="cam-pill ${this.game.cameraMode === 'overhead' ? 'active' : ''}"
+              data-action="set-cam"
+              data-cam="overhead"
+              title="Overhead view tracking all 4 balls (Key: O)"
+            >
+              🚁 Overhead (All)
+            </button>
+            <span class="cam-sep"></span>
+            ${ballCamButtons}
+            ${
+              this.game.cameraMode !== myCamMode
+                ? `<button class="cam-pill cam-reset-btn" data-action="set-cam" data-cam="${myCamMode}">↩ My Ball</button>`
+                : ''
+            }
+          </div>
+
+          <div class="telemetry-pod">
+            <div class="telem-driver">
+              <span class="car-num" style="background:${watched.config.color}">#${watched.id + 1}</span>
+              <div class="telem-driver-info">
+                <div class="telem-driver-name">${escapeHtml(watched.name)}</div>
+                <div class="telem-cam-lock">
+                  ${this.game.cameraMode === 'overhead' ? '🚁 OVERHEAD VIEW (ALL BALLS)' : `🎥 CHASE CAM • #${watched.id + 1}`}
+                </div>
+              </div>
             </div>
-          </div>
-          <div class="telem-divider"></div>
-          <div class="telem-metric">
-            <span class="telem-label">SPEED</span>
-            <div class="telem-val mono"><span id="telem-speed">0</span> <small>MPH</small></div>
-          </div>
-          <div class="telem-divider"></div>
-          <div class="telem-metric">
-            <span class="telem-label">TO FINISH</span>
-            <div class="telem-val mono accent-yellow" id="telem-dist">${me.distanceToFinish}m</div>
+            <div class="telem-divider"></div>
+            <div class="telem-metric">
+              <span class="telem-label">SPEED</span>
+              <div class="telem-val mono"><span id="telem-speed">0</span> <small>MPH</small></div>
+            </div>
+            <div class="telem-divider"></div>
+            <div class="telem-metric">
+              <span class="telem-label">TO FINISH</span>
+              <div class="telem-val mono accent-yellow" id="telem-dist">${watched.distanceToFinish}m</div>
+            </div>
           </div>
         </div>
       </div>
@@ -828,6 +891,9 @@ export class GameUI {
             break;
           case 'press-launch':
             this.game.pressLaunch(playerId);
+            break;
+          case 'set-cam':
+            this.game.setCameraMode(el.dataset.cam as CameraMode);
             break;
           case 'force-finish':
             this.game.forceFinishRace();
