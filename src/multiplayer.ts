@@ -45,7 +45,10 @@ export class MultiplayerClient {
 
   constructor(callbacks: MultiplayerCallbacks) {
     this.callbacks = callbacks;
-    const saved = localStorage.getItem('peakroll_client_id');
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem('peakroll_client_id');
+    } catch {}
     if (saved) {
       this.clientId = saved;
     } else {
@@ -53,7 +56,9 @@ export class MultiplayerClient {
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
           ? crypto.randomUUID()
           : `p-${Math.random().toString(36).slice(2, 10)}`;
-      localStorage.setItem('peakroll_client_id', this.clientId);
+      try {
+        localStorage.setItem('peakroll_client_id', this.clientId);
+      } catch {}
     }
   }
 

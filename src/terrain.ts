@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { Noise2D, SeededRandom } from './noise';
 import { RockInstanceData, TreeInstanceData } from './types';
 
-// Colossal 2.2km wide 360-degree alpine mega-mountain (sweeping 300m descent over 950m!)
+// Colossal 2.2km wide 360-degree alpine mega-mountain (fast 220x220 grid, peak dead-center at 0,0!)
 export const TERRAIN_SIZE = 2200;
-export const SEGMENTS = 300;
+export const SEGMENTS = 220;
 
 export const START_RADIUS = 6.0;
 export const FINISH_RADIUS = 950;
@@ -212,17 +212,16 @@ export function generateMountain(seed: number): MountainData {
     }
   }
 
-  // --- Step 2: 42,000-Droplet Particle-Based Hydraulic Erosion ---
-  // Carves natural branching alpine couloirs, ridges, and records real water flowMap!
-  const numDroplets = 42000;
+  // --- Step 2: 22,000-Droplet Particle-Based Hydraulic Erosion (fast & crisp) ---
+  const numDroplets = 22000;
   const inertia = 0.24;
   const sedimentCapacityFactor = 3.4;
   const minSedimentCapacity = 0.02;
   const erodeSpeed = 0.34;
   const depositSpeed = 0.22;
-  const evaporateSpeed = 0.012;
+  const evaporateSpeed = 0.014;
   const gravity = 4.0;
-  const maxSteps = 82;
+  const maxSteps = 68;
 
   for (let d = 0; d < numDroplets; d++) {
     // Spawn droplets across the upper & mid mountain slopes
@@ -362,8 +361,9 @@ export function generateMountain(seed: number): MountainData {
   for (let k = 0; k < order.length; k++) {
     const idx = order[k];
     const r = radii[idx];
-    if (r <= START_RADIUS) {
-      if (heights[idx] > PEAK_HEIGHT) heights[idx] = PEAK_HEIGHT;
+    // Lock the summit peak crown dead-center at (0, 0) directly beneath the elevated launch platform
+    if (r <= PLATFORM_RADIUS + 4) {
+      heights[idx] = PEAK_HEIGHT - r * 0.14;
       continue;
     }
     if (r >= FINISH_RADIUS - 14) continue;

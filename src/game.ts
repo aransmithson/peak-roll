@@ -45,7 +45,13 @@ export class BallRaceGame {
   public activeAimPlayerIndex = 0;
 
   // Lobby Chat & Multiplayer State
-  public playerName = localStorage.getItem('peakroll_name') || 'Racer 1';
+  public playerName = (() => {
+    try {
+      return localStorage.getItem('peakroll_name') || 'Racer 1';
+    } catch {
+      return 'Racer 1';
+    }
+  })();
   public roomCode = '';
   public hostClientId: string | null = null;
   public mpStatus: 'idle' | 'connecting' | 'connected' | 'error' | 'disconnected' = 'idle';
@@ -220,7 +226,9 @@ export class BallRaceGame {
   public setPlayerName(name: string): void {
     const clean = name.trim().slice(0, 18) || 'Racer 1';
     this.playerName = clean;
-    localStorage.setItem('peakroll_name', clean);
+    try {
+      localStorage.setItem('peakroll_name', clean);
+    } catch {}
   }
 
   // --- Title Screen Entry Modes ---
