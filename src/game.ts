@@ -3,7 +3,13 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { SoundEngine } from './audio';
 import { BallSnapshot, MultiplayerClient, RemoteRoomState } from './multiplayer';
 import { PhysicsWorld } from './physics';
-import { FINISH_RADIUS, MountainData, START_RADIUS, generateMountain } from './terrain';
+import {
+  FINISH_RADIUS,
+  MountainData,
+  ProgressCallback,
+  START_RADIUS,
+  generateMountain,
+} from './terrain';
 import {
   BALL_COLORS,
   BOT_NAMES,
@@ -203,9 +209,14 @@ export class BallRaceGame {
     this.canvas.style.cursor = this.phase === 'aiming' ? 'grab' : '';
   };
 
-  async init(): Promise<void> {
+  async init(onProgress?: ProgressCallback): Promise<void> {
+    onProgress?.(10, 'Initializing Rapier 3D physics...');
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
     await this.physics.init();
-    this.loadMountain(this.seed);
+    await this.loadMountain(this.seed, onProgress);
+
+    onProgress?.(100, 'Ready on summit!');
+    await new Promise<void>((r) => requestAnimationFrame(() => r()));
 
     // Support direct ?room=CODE invite links
     const params = new URLSearchParams(window.location.search);
@@ -336,7 +347,7 @@ export class BallRaceGame {
     });
 
     if (seedChanged) {
-      this.loadMountain(state.seed);
+      void this.loadMountain(state.seed);
     } else {
       this.rebuildBallMeshes();
       this.rebuildAimArrows();
@@ -484,18 +495,22 @@ export class BallRaceGame {
   public toggleMountainStyle(): void {
     this.mountainStyle = this.mountainStyle === 'classic' ? 'complex' : 'classic';
     this.sound.playClick(this.mountainStyle === 'complex' ? 680 : 480);
-    this.loadMountain(this.seed);
+    void this.loadMountain(this.seed);
   }
 
-  public loadMountain(seed: number): void {
+  public async loadMountain(seed: number, onProgress?: ProgressCallback): Promise<void> {
     this.seed = seed;
     if (this.mountain) {
       this.scene.remove(this.mountain.group);
       this.mountain.dispose();
     }
 
-    this.mountain = generateMountain(seed, this.mountainStyle);
+    this.mountain = await generateMountain(seed, this.mountainStyle, onProgress);
     this.scene.add(this.mountain.group);
+    if (onProgress) {
+      onProgress(93, 'Building 3D terrain colliders...');
+      await new Promise<void>((r) => requestAnimationFrame(() => r()));
+    }
     this.physics.buildMountain(this.mountain);
 
     this.rebuildBallMeshes();
@@ -532,7 +547,7 @@ export class BallRaceGame {
       return;
     }
     this.returnToLobby(false);
-    this.loadMountain(nextSeed);
+    void this.loadMountain(nextSeed);
   }
 
   private createBallTexture(colorHex: string, label: string): THREE.CanvasTexture {

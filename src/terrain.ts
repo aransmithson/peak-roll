@@ -89,7 +89,24 @@ function createTerrainDetailBumpTexture(seed: number): THREE.CanvasTexture {
  * 4. Radial Anti-Bowl Drainage Pass + Peak Height Guarantee
  * 5. Crevice Ambient Occlusion + Flow-Map Biome Coloring + Micro-Detail Bump Shading
  */
-export function generateMountain(seed: number, style: MountainStyle = 'classic'): MountainData {
+export type ProgressCallback = (percent: number, status: string) => void;
+
+const yieldFrame = (): Promise<void> =>
+  new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
+export async function generateMountain(
+  seed: number,
+  style: MountainStyle = 'classic',
+  onProgress?: ProgressCallback
+): Promise<MountainData> {
+  const report = async (pct: number, msg: string) => {
+    if (onProgress) {
+      onProgress(pct, msg);
+      await yieldFrame();
+    }
+  };
+
+  await report(16, 'Sculpting 2.2km alpine massif...');
   const noiseWarp = new Noise2D(seed + 101);
   const noiseTectonic = new Noise2D(seed + 1337);
   const noiseDetail = new Noise2D(seed + 7919);
@@ -258,7 +275,8 @@ export function generateMountain(seed: number, style: MountainStyle = 'classic')
     }
   }
 
-  // --- Step 2: 22,000-Droplet Particle-Based Hydraulic Erosion (fast & crisp) ---
+  // --- Step 2: 22,000-Droplet Particle-Based Hydraulic Erosion (chunked so progress bar stays live!) ---
+  await report(28, 'Simulating hydraulic erosion...');
   const numDroplets = 22000;
   const inertia = 0.24;
   const sedimentCapacityFactor = 3.4;
@@ -268,8 +286,13 @@ export function generateMountain(seed: number, style: MountainStyle = 'classic')
   const evaporateSpeed = 0.014;
   const gravity = 4.0;
   const maxSteps = 68;
+  const chunkSize = 5500;
 
   for (let d = 0; d < numDroplets; d++) {
+    if (d > 0 && d % chunkSize === 0) {
+      const erosionPct = 28 + Math.round((d / numDroplets) * 32);
+      await report(erosionPct, 'Carving alpine couloirs & ridges...');
+    }
     // Spawn droplets across the upper & mid mountain slopes
     const spawnAngle = rng.range(0, Math.PI * 2);
     const spawnR = rng.range(18, FINISH_RADIUS - 60);
@@ -362,6 +385,7 @@ export function generateMountain(seed: number, style: MountainStyle = 'classic')
   }
 
   // --- Step 3: Thermal Talus Erosion (2 passes to smooth harsh spikes into natural scree) ---
+  await report(64, 'Smoothing cliffs & eliminating bowls...');
   const talusThreshold = cellStep * 0.72;
   for (let iter = 0; iter < 2; iter++) {
     for (let iz = 2; iz < gridN - 2; iz++) {
@@ -448,6 +472,7 @@ export function generateMountain(seed: number, style: MountainStyle = 'classic')
   const disposables: Array<{ dispose: () => void }> = [];
 
   // --- Build Eroded 360° Terrain Mesh ---
+  await report(74, 'Painting alpine biomes & textures...');
   const geom = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, SEGMENTS, SEGMENTS);
   geom.rotateX(-Math.PI / 2);
 
@@ -601,6 +626,7 @@ export function generateMountain(seed: number, style: MountainStyle = 'classic')
   group.add(terrainMesh);
 
   // --- Place Scenic Pine Groves (Avoids High-Flow Eroded Couloirs!) ---
+  await report(84, 'Planting pine forests, boulders & clouds...');
   const trees: TreeInstanceData[] = [];
   const targetTrees = 520;
   let attempts = 0;

@@ -2,11 +2,21 @@ import './style.css';
 import { BallRaceGame } from './game';
 import { GameUI } from './ui';
 
+function updateLoadingBar(percent: number, status: string) {
+  const fill = document.getElementById('load-bar-fill');
+  const text = document.getElementById('load-status-text');
+  const pct = document.getElementById('load-pct');
+  const clamped = Math.max(0, Math.min(100, Math.round(percent)));
+  if (fill) fill.style.width = `${clamped}%`;
+  if (text) text.textContent = status;
+  if (pct) pct.textContent = `${clamped}%`;
+}
+
 async function bootstrap() {
   const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
   const uiRoot = document.getElementById('ui-root') as HTMLElement;
 
-  // Let the initial loading screen paint cleanly before synchronous terrain generation
+  updateLoadingBar(8, 'Starting Peak Ballz...');
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
   let ui: GameUI | null = null;
@@ -17,7 +27,7 @@ async function bootstrap() {
   );
 
   ui = new GameUI(uiRoot, game);
-  await game.init();
+  await game.init(updateLoadingBar);
   ui.render();
 }
 
