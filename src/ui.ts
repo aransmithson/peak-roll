@@ -30,6 +30,8 @@ export class GameUI {
   private root: HTMLElement;
   private game: BallRaceGame;
   private copiedInvite = false;
+  private titleMenuIdx = 0;
+  private showJoinInput = false;
 
   constructor(root: HTMLElement, game: BallRaceGame) {
     this.root = root;
@@ -40,6 +42,26 @@ export class GameUI {
   private handleKeyDown = (e: KeyboardEvent): void => {
     const tag = (e.target as HTMLElement | null)?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+    if (this.game.phase === 'title') {
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        this.setTitleMenuSelection((this.titleMenuIdx + 1) % 3);
+      } else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') {
+        e.preventDefault();
+        this.setTitleMenuSelection((this.titleMenuIdx + 2) % 3);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (this.titleMenuIdx === 0) this.game.startSinglePlayer();
+        else if (this.titleMenuIdx === 1) this.game.createMultiplayerRoom();
+        else {
+          this.showJoinInput = true;
+          this.renderTitle();
+          this.root.querySelector<HTMLInputElement>('#join-code-input')?.focus();
+        }
+      }
+      return;
+    }
 
     if (this.game.phase === 'aiming') {
       const activeIdx =
@@ -173,63 +195,102 @@ export class GameUI {
     `;
   }
 
+  private setTitleMenuSelection(idx: number): void {
+    this.titleMenuIdx = idx;
+    const ball = this.root.querySelector<HTMLElement>('#menu-selector-ball');
+    const items = this.root.querySelectorAll<HTMLElement>('.alpine-menu-item');
+    items.forEach((el, i) => el.classList.toggle('is-selected', i === idx));
+    if (ball) {
+      // Physically roll the 3D-shaded ball down/up the menu rail!
+      const yOffset = idx * 72;
+      const rot = idx * 240;
+      ball.style.transform = `translateY(${yOffset}px) rotate(${rot}deg)`;
+    }
+  }
+
   private renderTitle(): void {
     const connecting = this.game.mpStatus === 'connecting';
     const errHtml = this.game.mpError
-      ? `<div class="title-error">${escapeHtml(this.game.mpError)}</div>`
+      ? `<div class="alpine-open-error">${escapeHtml(this.game.mpError)}</div>`
       : '';
+    const ballY = this.titleMenuIdx * 72;
+    const ballRot = this.titleMenuIdx * 240;
 
     this.root.innerHTML = `
-      <div class="alpine-title-screen">
+      <div class="alpine-open-title">
         <div class="alpine-topbar">
-          <div class="alpine-elevation-pill">⛰️ SUMMIT ELEVATION 300M</div>
+          <div class="alpine-name-pill">
+            <span class="alpine-name-label">🏔️</span>
+            <input
+              id="player-name-input"
+              type="text"
+              maxlength="18"
+              value="${escapeHtml(this.game.playerName)}"
+              placeholder="Your Name"
+              aria-label="Player Name"
+            />
+          </div>
           <button class="btn btn-alpine-ghost" data-action="toggle-mute">
             ${this.game.sound.muted ? '🔇 Muted' : '🔊 Audio'}
           </button>
         </div>
 
-        <div class="alpine-hero-wrap">
-          <div class="alpine-card">
-            <div class="alpine-crest">
-              <svg viewBox="0 0 120 38" class="alpine-peak-svg" aria-hidden="true">
-                <path d="M4 34 L38 10 L56 23 L78 4 L116 34 Z" fill="rgba(224,242,254,0.22)" stroke="#e0f2fe" stroke-width="2.5" stroke-linejoin="round"/>
-                <path d="M68 12 L78 4 L89 13 L82 16 L77 12 L72 15 Z" fill="#f8fafc"/>
-                <path d="M30 16 L38 10 L46 16 L41 18 L38 15 L34 18 Z" fill="#f8fafc"/>
-              </svg>
+        <div class="alpine-open-center">
+          <div class="alpine-brand-lockup">
+            <svg viewBox="0 0 140 34" class="alpine-ridge-svg" aria-hidden="true">
+              <path d="M2 31 L34 10 L54 22 L84 3 L112 20 L138 31" fill="none" stroke="rgba(240,249,255,0.85)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M74 10 L84 3 L94 10 L87 13 L84 9 L80 13 Z" fill="#ffffff"/>
+            </svg>
+            <h1 class="alpine-open-logo">PEAK BALLZ</h1>
+            <p class="alpine-open-tagline">Choose your line. Drop the summit.</p>
+          </div>
+
+          <nav class="alpine-ball-menu" aria-label="Main Menu">
+            <div class="menu-ball-track">
+              <div
+                id="menu-selector-ball"
+                class="menu-selector-ball"
+                style="transform: translateY(${ballY}px) rotate(${ballRot}deg)"
+              ></div>
             </div>
 
-            <div class="alpine-header-block">
-              <h1 class="alpine-logo">PEAK BALLZ</h1>
-              <p class="alpine-desc">
-                Drop from the snowy summit down any face of the mountain. Customize your ball's size, weight &amp; color, then race to the base.
-              </p>
-            </div>
-
-            <div class="alpine-field">
-              <label for="player-name-input">PLAYER NAME</label>
-              <input
-                id="player-name-input"
-                type="text"
-                maxlength="18"
-                value="${escapeHtml(this.game.playerName)}"
-                placeholder="Enter your name..."
-              />
-            </div>
-
-            <div class="alpine-buttons">
-              <button class="btn btn-alpine-primary btn-hero" data-action="start-single" ${connecting ? 'disabled' : ''}>
-                <span class="btn-hero-main">🏔️ Single Player</span>
-                <span class="btn-hero-sub">Race against 3 bots</span>
+            <div class="alpine-menu-list">
+              <button
+                class="alpine-menu-item ${this.titleMenuIdx === 0 ? 'is-selected' : ''}"
+                data-action="start-single"
+                data-menu-idx="0"
+                ${connecting ? 'disabled' : ''}
+              >
+                <span class="menu-item-title">SINGLE PLAYER</span>
+                <span class="menu-item-sub">Solo vs 3 mountain bots</span>
               </button>
-              <button class="btn btn-alpine-frost btn-hero" data-action="create-multi" ${connecting ? 'disabled' : ''}>
-                <span class="btn-hero-main">${connecting ? '⏳ Connecting...' : '❄️ Create Multiplayer Room'}</span>
-                <span class="btn-hero-sub">Up to 4 players with lobby chat</span>
+
+              <button
+                class="alpine-menu-item ${this.titleMenuIdx === 1 ? 'is-selected' : ''}"
+                data-action="create-multi"
+                data-menu-idx="1"
+                ${connecting ? 'disabled' : ''}
+              >
+                <span class="menu-item-title">${connecting ? 'CONNECTING...' : 'CREATE ROOM'}</span>
+                <span class="menu-item-sub">Multiplayer up to 4 players</span>
+              </button>
+
+              <button
+                class="alpine-menu-item ${this.titleMenuIdx === 2 ? 'is-selected' : ''}"
+                data-action="open-join"
+                data-menu-idx="2"
+                ${connecting ? 'disabled' : ''}
+              >
+                <span class="menu-item-title">JOIN ROOM</span>
+                <span class="menu-item-sub">Enter a friend's room code</span>
               </button>
             </div>
+          </nav>
 
-            <div class="join-divider"><span>OR JOIN A ROOM</span></div>
-
-            <div class="join-row alpine-join-row">
+          ${
+            this.showJoinInput
+              ? `
+            <div class="alpine-inline-join">
               <input
                 id="join-code-input"
                 type="text"
@@ -237,22 +298,29 @@ export class GameUI {
                 placeholder="ROOM CODE"
                 value="${escapeHtml(this.game.roomCode)}"
               />
-              <button class="btn btn-alpine-join" data-action="join-multi" ${connecting ? 'disabled' : ''}>
-                Join
+              <button class="btn btn-alpine-primary btn-sm" data-action="join-multi" ${connecting ? 'disabled' : ''}>
+                GO →
               </button>
             </div>
+          `
+              : ''
+          }
 
-            ${errHtml}
-          </div>
+          ${errHtml}
         </div>
 
-        <div class="alpine-footer-bar">
-          <span><strong>Aim:</strong> Drag / A-D / ←-→</span>
-          <span>•</span>
-          <span><strong>Launch:</strong> Spacebar</span>
+        <div class="alpine-open-footer">
+          <span>↑ / ↓ or Hover to roll • Click / Enter to play</span>
         </div>
       </div>
     `;
+
+    // Roll the selector ball smoothly on hover!
+    this.root.querySelectorAll<HTMLElement>('.alpine-menu-item').forEach((item) => {
+      const idx = Number(item.dataset.menuIdx);
+      item.addEventListener('mouseenter', () => this.setTitleMenuSelection(idx));
+      item.addEventListener('focus', () => this.setTitleMenuSelection(idx));
+    });
 
     this.bindEvents();
   }
@@ -797,6 +865,15 @@ export class GameUI {
       });
     }
 
+    const joinInput = this.root.querySelector<HTMLInputElement>('#join-code-input');
+    if (joinInput) {
+      joinInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && joinInput.value.trim()) {
+          this.game.joinMultiplayerRoom(joinInput.value);
+        }
+      });
+    }
+
     const chatForm = this.root.querySelector<HTMLFormElement>('#chat-form');
     if (chatForm) {
       chatForm.addEventListener('submit', (e) => {
@@ -850,6 +927,13 @@ export class GameUI {
             break;
           case 'create-multi':
             this.game.createMultiplayerRoom();
+            break;
+          case 'open-join':
+            this.showJoinInput = !this.showJoinInput;
+            this.renderTitle();
+            if (this.showJoinInput) {
+              this.root.querySelector<HTMLInputElement>('#join-code-input')?.focus();
+            }
             break;
           case 'join-multi': {
             const codeInput = this.root.querySelector<HTMLInputElement>('#join-code-input');

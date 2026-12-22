@@ -72,6 +72,8 @@ export class BallRaceGame {
   private camTargetPos = new THREE.Vector3();
   private camTargetLook = new THREE.Vector3();
   private titleOrbitAngle = 0;
+  private titleDemoTimer = 0;
+  private titleDemoActive = false;
   private snapshotAccum = 0;
   private isAimDragging = false;
   private aimDragStartX = 0;
@@ -234,6 +236,7 @@ export class BallRaceGame {
   // --- Title Screen Entry Modes ---
 
   public startSinglePlayer(): void {
+    this.titleDemoActive = false;
     this.mp.disconnect();
     this.mode = 'single';
     this.roomCode = '';
@@ -271,6 +274,7 @@ export class BallRaceGame {
   public joinMultiplayerRoom(code: string): void {
     const clean = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 10);
     if (!clean) return;
+    this.titleDemoActive = false;
     this.sound.playClick(620);
     this.mode = 'multi';
     this.roomCode = clean;
@@ -290,6 +294,7 @@ export class BallRaceGame {
     this.phase = 'title';
     this.sound.playClick(420);
     this.aimArrows.forEach((a) => (a.visible = false));
+    this.startTitleAttractRun();
     this.onStateChange();
   }
 
@@ -487,8 +492,26 @@ export class BallRaceGame {
 
     this.rebuildBallMeshes();
     this.rebuildAimArrows();
-    this.resetCameraForPhase();
+    if (this.phase === 'title') {
+      this.startTitleAttractRun();
+    } else {
+      this.resetCameraForPhase();
+    }
     this.onStateChange();
+  }
+
+  /** Launches a live background physics run on the title screen with chase-cam following ball #1 */
+  private startTitleAttractRun(): void {
+    this.titleDemoActive = true;
+    this.titleDemoTimer = 0;
+    const takenAngles: number[] = [];
+    this.players.forEach((p, idx) => {
+      const a = this.chooseBotLaunchAngle(idx, takenAngles);
+      p.launchAngle = a;
+      takenAngles.push(a);
+    });
+    this.aimArrows.forEach((a) => (a.visible = false));
+    this.physics.spawnAndLaunchBalls(this.players, this.mountain.startPositions);
   }
 
   public generateNewMountain(): void {
@@ -1223,16 +1246,35 @@ export class BallRaceGame {
     }
 
     if (this.phase === 'title') {
-      this.titleOrbitAngle += dt * 0.08;
-      const dist = 1040;
-      this.camera.position.set(
-        Math.cos(this.titleOrbitAngle) * dist,
-        410,
-        Math.sin(this.titleOrbitAngle) * dist
-      );
-      this.controls.target.set(0, 140, 0);
-      this.sunTarget.position.set(0, 220, 0);
-      this.sunLight.position.set(220, 560, -140);
+      // Live chase-cam following the hero attract-mode ball rolling down the mountain!
+      const ballMesh = this.ballMeshes[0];
+      if (ballMesh) {
+        const pos = ballMesh.position;
+        const r = Math.hypot(pos.x, pos.z);
+        let rx = 0;
+        let rz = 1;
+        if (r > 0.5) {
+          rx = pos.x / r;
+          rz = pos.z / r;
+        } else {
+          const rad = (this.players[0].launchAngle * Math.PI) / 180;
+          rx = Math.sin(rad);
+          rz = Math.cos(rad);
+        }
+
+        // Slightly offset to the right so the ball & mountain look heroic beside the left menu
+        const sideX = -rz * 5.5;
+        const sideZ = rx * 5.5;
+        this.camTargetPos.set(pos.x - rx * 21 + sideX, pos.y + 12.5, pos.z - rz * 21 + sideZ);
+        this.camTargetLook.set(pos.x + rx * 18, pos.y - 3.5, pos.z + rz * 18);
+
+        const lerpAlpha = 1 - Math.exp(-5.0 * dt);
+        this.camera.position.lerp(this.camTargetPos, lerpAlpha);
+        this.controls.target.lerp(this.camTargetLook, lerpAlpha * 1.2);
+
+        this.sunTarget.position.copy(pos);
+        this.sunLight.position.set(pos.x + 220, pos.y + 340, pos.z - 140);
+      }
       this.controls.update();
       return;
     }
@@ -1336,7 +1378,39 @@ export class BallRaceGame {
     requestAnimationFrame(this.animate);
     const dt = Math.min(this.clock.getDelta(), 0.05);
 
-    if (this.phase === 'racing') {
+    if (this.phase === 'title' && this.titleDemoActive) {
+      const fixedStep = 1 / 60;
+      this.physicsAccumulator += dt;
+      while (this.physicsAccumulator >= fixedStep) {
+        this.physics.step(fixedStep);
+        this.titleDemoTimer += fixedStep;
+        this.physicsAccumulator -= fixedStep;
+      }
+      let heroDist = 0;
+      let heroSpeed = 0;
+      for (let i = 0; i < this.players.length; i++) {
+        const tr = this.physics.getBallTransform(this.players[i].id);
+        if (!tr) continue;
+        this.ballMeshes[i]?.position.copy(tr.position);
+        this.ballMeshes[i]?.quaternion.copy(tr.quaternion);
+        if (this.ballLabels[i]) this.ballLabels[i].visible = false;
+        if (i === 0) {
+          heroDist = Math.hypot(tr.position.x, tr.position.z);
+          heroSpeed = tr.velocity.length();
+        }
+      }
+      // Restart attract run smoothly once hero ball reaches the base or stalls
+      if (
+        heroDist >= FINISH_RADIUS + 20 ||
+        this.titleDemoTimer > 42 ||
+        (this.titleDemoTimer > 4 && heroSpeed < 0.7)
+      ) {
+        this.startTitleAttractRun();
+      }
+    } else if (this.phase === 'racing') {
+      for (let i = 0; i < this.ballLabels.length; i++) {
+        if (this.ballLabels[i]) this.ballLabels[i].visible = true;
+      }
       const fixedStep = 1 / 60;
       this.physicsAccumulator += dt;
       while (this.physicsAccumulator >= fixedStep) {
@@ -1348,6 +1422,10 @@ export class BallRaceGame {
       if (this.hudTickAccum >= 0.05) {
         this.hudTickAccum = 0;
         this.onHudTick();
+      }
+    } else {
+      for (let i = 0; i < this.ballLabels.length; i++) {
+        if (this.ballLabels[i]) this.ballLabels[i].visible = true;
       }
     }
 
