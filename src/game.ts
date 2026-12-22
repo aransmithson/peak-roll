@@ -57,6 +57,8 @@ export class BallRaceGame {
   private aimArrows: THREE.Group[] = [];
   private particles: Particle[] = [];
   private particleGeom: THREE.SphereGeometry;
+  private sunLight!: THREE.DirectionalLight;
+  private sunTarget!: THREE.Object3D;
 
   private clock = new THREE.Clock();
   private physicsAccumulator = 0;
@@ -99,16 +101,16 @@ export class BallRaceGame {
     // Scene & Atmosphere
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#7db9e8');
-    this.scene.fog = new THREE.FogExp2('#9bc9eb', 0.00056);
+    this.scene.fog = new THREE.FogExp2('#9bc9eb', 0.00034);
 
     // Camera
     this.camera = new THREE.PerspectiveCamera(
       55,
       window.innerWidth / window.innerHeight,
       0.5,
-      3000
+      5400
     );
-    this.camera.position.set(490, 260, 490);
+    this.camera.position.set(820, 420, 820);
 
     // OrbitControls
     this.controls = new OrbitControls(this.camera, this.canvas);
@@ -116,7 +118,7 @@ export class BallRaceGame {
     this.controls.dampingFactor = 0.07;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.minDistance = 8;
-    this.controls.maxDistance = 950;
+    this.controls.maxDistance = 1650;
 
     this.particleGeom = new THREE.SphereGeometry(0.24, 5, 5);
 
@@ -369,7 +371,7 @@ export class BallRaceGame {
   // --- Scene & Sky ---
 
   private setupLightingAndSky(): void {
-    const skyGeom = new THREE.SphereGeometry(2200, 24, 16);
+    const skyGeom = new THREE.SphereGeometry(4200, 24, 16);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -404,23 +406,30 @@ export class BallRaceGame {
     const hemi = new THREE.HemisphereLight('#dff2ff', '#4b5e46', 0.85);
     this.scene.add(hemi);
 
+    // Ball-following directional sun shadow frustum keeps shadows razor-sharp across a 2.2km mountain!
+    this.sunTarget = new THREE.Object3D();
+    this.sunTarget.position.set(0, 300, 0);
+    this.scene.add(this.sunTarget);
+
     const sun = new THREE.DirectionalLight('#fff7e6', 2.0);
-    sun.position.set(360, 560, -220);
+    sun.position.set(220, 560, -140);
+    sun.target = this.sunTarget;
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
-    sun.shadow.camera.near = 50;
-    sun.shadow.camera.far = 1750;
-    const d = 540;
+    sun.shadow.camera.near = 20;
+    sun.shadow.camera.far = 950;
+    const d = 175;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
     sun.shadow.camera.bottom = -d;
     sun.shadow.bias = -0.0005;
     this.scene.add(sun);
+    this.sunLight = sun;
 
     const rim = new THREE.DirectionalLight('#93c5fd', 0.45);
-    rim.position.set(-220, 180, 260);
+    rim.position.set(-420, 280, 460);
     this.scene.add(rim);
   }
 
@@ -781,10 +790,10 @@ export class BallRaceGame {
       const rad = (deg * Math.PI) / 180;
       const dx = Math.sin(rad);
       const dz = Math.cos(rad);
-      const s1x = start.x + dx * 145;
-      const s1z = start.z + dz * 145;
-      const s2x = start.x + dx * 305;
-      const s2z = start.z + dz * 305;
+      const s1x = start.x + dx * 280;
+      const s1z = start.z + dz * 280;
+      const s2x = start.x + dx * 600;
+      const s2z = start.z + dz * 600;
       const drop = start.y - this.mountain.sampleHeight(s1x, s1z);
       const trailBonus =
         (this.mountain.sampleTrailMask(s1x, s1z) + this.mountain.sampleTrailMask(s2x, s2z)) * 28.0;
@@ -1002,12 +1011,12 @@ export class BallRaceGame {
 
   private resetCameraForPhase(): void {
     if (this.phase === 'title') {
-      this.camera.position.set(490, 260, 490);
-      this.controls.target.set(0, 88, 0);
+      this.camera.position.set(820, 420, 820);
+      this.controls.target.set(0, 145, 0);
       this.controls.update();
     } else if (this.phase === 'lobby') {
-      this.camera.position.set(26, 202, 26);
-      this.controls.target.set(0, 185, 0);
+      this.camera.position.set(28, 318, 28);
+      this.controls.target.set(0, 300, 0);
       this.controls.update();
     } else if (this.phase === 'aiming') {
       this.focusCameraOnAim(this.activeAimPlayerIndex);
@@ -1115,7 +1124,7 @@ export class BallRaceGame {
       }
 
       // 2. Check Out-of-Bounds
-      if (tr.position.y < -35 || radialDist > 610) {
+      if (tr.position.y < -35 || radialDist > 1120) {
         p.status = 'dnf';
         p.dnfTime = this.raceTime;
         p.dnfReason = 'Off Mountain';
@@ -1209,14 +1218,16 @@ export class BallRaceGame {
     }
 
     if (this.phase === 'title') {
-      this.titleOrbitAngle += dt * 0.09;
-      const dist = 590;
+      this.titleOrbitAngle += dt * 0.08;
+      const dist = 1040;
       this.camera.position.set(
         Math.cos(this.titleOrbitAngle) * dist,
-        255,
+        410,
         Math.sin(this.titleOrbitAngle) * dist
       );
-      this.controls.target.set(0, 85, 0);
+      this.controls.target.set(0, 140, 0);
+      this.sunTarget.position.set(0, 220, 0);
+      this.sunLight.position.set(220, 560, -140);
       this.controls.update();
       return;
     }
@@ -1246,7 +1257,15 @@ export class BallRaceGame {
         const lerpAlpha = 1 - Math.exp(-5.4 * dt);
         this.camera.position.lerp(this.camTargetPos, lerpAlpha);
         this.controls.target.lerp(this.camTargetLook, lerpAlpha * 1.25);
+
+        // Move directional sun shadow box with our ball for crisp shadows across all 2.2km
+        this.sunTarget.position.copy(pos);
+        this.sunLight.position.set(pos.x + 220, pos.y + 340, pos.z - 140);
       }
+    } else {
+      // Keep shadow box crisp around the summit during lobby & aiming
+      this.sunTarget.position.set(0, 300, 0);
+      this.sunLight.position.set(220, 620, -140);
     }
 
     this.controls.update();

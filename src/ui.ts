@@ -584,7 +584,7 @@ export class GameUI {
           </div>
           <div class="distance-track-rail">
             <div class="dt-ticks">
-              <span>400m</span><span>300m</span><span>200m</span><span>100m</span>
+              <span>800m</span><span>600m</span><span>400m</span><span>200m</span>
             </div>
             <div id="distance-track-markers" class="dt-markers">
               ${this.buildDistanceMarkers()}
