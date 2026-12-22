@@ -99,16 +99,16 @@ export class BallRaceGame {
     // Scene & Atmosphere
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color('#7db9e8');
-    this.scene.fog = new THREE.FogExp2('#9bc9eb', 0.00088);
+    this.scene.fog = new THREE.FogExp2('#9bc9eb', 0.00056);
 
     // Camera
     this.camera = new THREE.PerspectiveCamera(
       55,
       window.innerWidth / window.innerHeight,
       0.5,
-      1900
+      3000
     );
-    this.camera.position.set(340, 285, 340);
+    this.camera.position.set(490, 260, 490);
 
     // OrbitControls
     this.controls = new OrbitControls(this.camera, this.canvas);
@@ -116,7 +116,7 @@ export class BallRaceGame {
     this.controls.dampingFactor = 0.07;
     this.controls.maxPolarAngle = Math.PI * 0.49;
     this.controls.minDistance = 8;
-    this.controls.maxDistance = 620;
+    this.controls.maxDistance = 950;
 
     this.particleGeom = new THREE.SphereGeometry(0.24, 5, 5);
 
@@ -367,7 +367,7 @@ export class BallRaceGame {
   // --- Scene & Sky ---
 
   private setupLightingAndSky(): void {
-    const skyGeom = new THREE.SphereGeometry(1350, 24, 16);
+    const skyGeom = new THREE.SphereGeometry(2200, 24, 16);
     const skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -403,13 +403,13 @@ export class BallRaceGame {
     this.scene.add(hemi);
 
     const sun = new THREE.DirectionalLight('#fff7e6', 2.0);
-    sun.position.set(240, 440, -140);
+    sun.position.set(360, 560, -220);
     sun.castShadow = true;
     sun.shadow.mapSize.width = 2048;
     sun.shadow.mapSize.height = 2048;
-    sun.shadow.camera.near = 40;
-    sun.shadow.camera.far = 1100;
-    const d = 340;
+    sun.shadow.camera.near = 50;
+    sun.shadow.camera.far = 1750;
+    const d = 540;
     sun.shadow.camera.left = -d;
     sun.shadow.camera.right = d;
     sun.shadow.camera.top = d;
@@ -765,10 +765,10 @@ export class BallRaceGame {
       const rad = (deg * Math.PI) / 180;
       const dx = Math.sin(rad);
       const dz = Math.cos(rad);
-      const s1x = start.x + dx * 95;
-      const s1z = start.z + dz * 95;
-      const s2x = start.x + dx * 195;
-      const s2z = start.z + dz * 195;
+      const s1x = start.x + dx * 145;
+      const s1z = start.z + dz * 145;
+      const s2x = start.x + dx * 305;
+      const s2z = start.z + dz * 305;
       const drop = start.y - this.mountain.sampleHeight(s1x, s1z);
       const trailBonus =
         (this.mountain.sampleTrailMask(s1x, s1z) + this.mountain.sampleTrailMask(s2x, s2z)) * 28.0;
@@ -981,12 +981,12 @@ export class BallRaceGame {
 
   private resetCameraForPhase(): void {
     if (this.phase === 'title') {
-      this.camera.position.set(340, 285, 340);
-      this.controls.target.set(0, 115, 0);
+      this.camera.position.set(490, 260, 490);
+      this.controls.target.set(0, 88, 0);
       this.controls.update();
     } else if (this.phase === 'lobby') {
-      this.camera.position.set(24, 258, 24);
-      this.controls.target.set(0, 242, 0);
+      this.camera.position.set(26, 202, 26);
+      this.controls.target.set(0, 185, 0);
       this.controls.update();
     } else if (this.phase === 'aiming') {
       this.focusCameraOnAim(this.activeAimPlayerIndex);
@@ -1094,7 +1094,7 @@ export class BallRaceGame {
       }
 
       // 2. Check Out-of-Bounds
-      if (tr.position.y < -35 || radialDist > 395) {
+      if (tr.position.y < -35 || radialDist > 610) {
         p.status = 'dnf';
         p.dnfTime = this.raceTime;
         p.dnfReason = 'Off Mountain';
@@ -1156,14 +1156,14 @@ export class BallRaceGame {
     }
 
     if (this.phase === 'title') {
-      this.titleOrbitAngle += dt * 0.1;
-      const dist = 390;
+      this.titleOrbitAngle += dt * 0.09;
+      const dist = 590;
       this.camera.position.set(
         Math.cos(this.titleOrbitAngle) * dist,
-        285,
+        255,
         Math.sin(this.titleOrbitAngle) * dist
       );
-      this.controls.target.set(0, 110, 0);
+      this.controls.target.set(0, 85, 0);
       this.controls.update();
       return;
     }

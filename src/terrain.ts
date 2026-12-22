@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { Noise2D, SeededRandom } from './noise';
 import { RockInstanceData, TreeInstanceData } from './types';
 
-// Colossal 360-degree mountain scale (~760m across, 240m vertical drop!)
-export const TERRAIN_SIZE = 760;
-export const SEGMENTS = 220;
+// Massive wide 360-degree alpine mountain (~1200m across, gentle sweeping 185m descent!)
+export const TERRAIN_SIZE = 1200;
+export const SEGMENTS = 240;
 
-export const START_RADIUS = 5.2;
-export const FINISH_RADIUS = 310;
+export const START_RADIUS = 5.5;
+export const FINISH_RADIUS = 490;
+export const PEAK_HEIGHT = 185.0;
 
 export interface MountainData {
   seed: number;
@@ -58,26 +59,26 @@ export function generateMountain(seed: number): MountainData {
     trailWidth.push(rng.range(0.14, 0.26));
   }
 
-  // Asymmetric shoulder buttresses / off-center sub-peaks to break radial symmetry completely
+  // Asymmetric shoulder buttresses / off-center ridges to break radial symmetry
   const buttresses = [0, 1, 2, 3].map((idx) => {
     const a = baseRotation + idx * 1.55 + rng.range(-0.45, 0.45);
-    const dist = rng.range(72, 175);
+    const dist = rng.range(135, 310);
     return {
       x: Math.sin(a) * dist,
       z: Math.cos(a) * dist,
-      radius: rng.range(52, 95),
-      height: rng.range(28, 56),
+      radius: rng.range(85, 150),
+      height: rng.range(18, 36),
     };
   });
 
-  // Directional slope asymmetry parameters (one side sheerer, opposite side long alpine spur)
+  // Directional slope asymmetry parameters (one side steeper, opposite side long alpine spur)
   const steepFaceAngle = rng.range(0, Math.PI * 2);
   const spurAngle = steepFaceAngle + rng.range(2.2, 3.8);
 
-  // Terraced glacial rock strata heights
-  const strata1 = rng.range(78, 108);
-  const strata2 = rng.range(155, 195);
-  const strata3 = rng.range(225, 255);
+  // Terraced glacial rock strata distances
+  const strata1 = rng.range(125, 170);
+  const strata2 = rng.range(240, 300);
+  const strata3 = rng.range(355, 410);
 
   const angleDiff = (a: number, b: number): number => {
     let d = a - b;
@@ -119,74 +120,75 @@ export function generateMountain(seed: number): MountainData {
     const theta = Math.atan2(x, z);
     const t = clamp((r - START_RADIUS) / (FINISH_RADIUS - START_RADIUS), 0, 1.35);
 
-    // 1. Asymmetric colossal alpine massif profile (~242m summit down to 3m finish apron)
+    // 1. Wide, sweeping, asymmetric alpine massif profile (PEAK_HEIGHT 185m down to 3m over 490m)
     let baseElevation: number;
     if (r <= FINISH_RADIUS) {
       const tClamped = clamp(t, 0, 1);
-      // Vary slope exponent dramatically around 360° so one face is a sheer drop & another is a long sweeping spur
       const steepBias = Math.cos(angleDiff(theta, steepFaceAngle));
       const spurBias = Math.cos(angleDiff(theta, spurAngle));
-      const lowFreqAsym = noiseWarp.fbm(x * 0.0032, z * 0.0032, 2);
-      const localExponent = clamp(1.42 + steepBias * 0.55 - spurBias * 0.35 + lowFreqAsym * 0.35, 0.78, 2.35);
+      const lowFreqAsym = noiseWarp.fbm(x * 0.0022, z * 0.0022, 2);
+      const localExponent = clamp(
+        1.22 + steepBias * 0.36 - spurBias * 0.24 + lowFreqAsym * 0.24,
+        0.82,
+        1.85
+      );
 
-      const horn = Math.pow(1 - tClamped, localExponent);
-      const shoulder = Math.sin(tClamped * Math.PI) * (12.0 + spurBias * 22.0);
-      baseElevation = 3.0 + 239.0 * horn + shoulder;
+      const slope = Math.pow(1 - tClamped, localExponent);
+      const shoulder = Math.sin(tClamped * Math.PI) * (6.0 + spurBias * 14.0);
+      baseElevation = 3.0 + (PEAK_HEIGHT - 3.0) * slope + shoulder;
     } else {
       // Wide flat NASCAR finish apron, then gentle outer valley berm
       const past = r - FINISH_RADIUS;
-      baseElevation = 3.0 + smoothstep(22, 65, past) * 38.0;
+      baseElevation = 3.0 + smoothstep(28, 85, past) * 28.0;
     }
 
     const activeSlope =
-      smoothstep(11, 30, r) * (1 - smoothstep(FINISH_RADIUS - 32, FINISH_RADIUS - 6, r));
+      smoothstep(24, 72, r) * (1 - smoothstep(FINISH_RADIUS - 42, FINISH_RADIUS - 8, r));
 
-    // Off-center rocky shoulder buttresses / sub-peaks for unmistakable asymmetry
+    // Off-center rocky shoulder buttresses for natural asymmetry
     let buttressLift = 0;
     for (let i = 0; i < buttresses.length; i++) {
       const b = buttresses[i];
       const d = Math.hypot(x - b.x, z - b.z);
-      if (d < b.radius * 1.4) {
-        const falloff = Math.exp(-(d * d) / (b.radius * b.radius * 0.52));
+      if (d < b.radius * 1.45) {
+        const falloff = Math.exp(-(d * d) / (b.radius * b.radius * 0.55));
         buttressLift += b.height * falloff;
       }
     }
 
-    // 2. Domain-Warped Worley Tectonic Facets (angular crags, arêtes, glacial bowls!)
-    const warpX = x + noiseWarp.fbm(x * 0.0065, z * 0.0065, 3) * 52.0;
-    const warpZ = z + noiseWarp.fbm(x * 0.0065 + 73.1, z * 0.0065 - 41.7, 3) * 52.0;
+    // 2. Domain-Warped Worley Tectonic Facets (broad ridges, arêtes, glacial bowls)
+    const warpX = x + noiseWarp.fbm(x * 0.0042, z * 0.0042, 3) * 68.0;
+    const warpZ = z + noiseWarp.fbm(x * 0.0042 + 73.1, z * 0.0042 - 41.7, 3) * 68.0;
 
-    const wMacro = noiseTectonic.worley(warpX * 0.011, warpZ * 0.011);
-    const wMid = noiseTectonic.worley(warpX * 0.024, warpZ * 0.024);
+    const wMacro = noiseTectonic.worley(warpX * 0.0072, warpZ * 0.0072);
+    const wMid = noiseTectonic.worley(warpX * 0.016, warpZ * 0.016);
 
-    // Sharp tectonic ridges along cell edges + faceted amphitheater bowls
-    const tectonicArête = Math.pow(clamp(1.0 - wMacro.edge * 1.4, 0, 1), 1.8) * 30.0;
-    const tectonicBowl = (wMacro.f1 - 0.55) * 24.0;
-    const secondaryCrags = (1.0 - wMid.f1) * 10.5;
+    const tectonicArete = Math.pow(clamp(1.0 - wMacro.edge * 1.35, 0, 1), 1.8) * 22.0;
+    const tectonicBowl = (wMacro.f1 - 0.55) * 18.0;
+    const secondaryCrags = (1.0 - wMid.f1) * 7.5;
 
-    // 3. Glacial Terraced Strata (asymmetric rock ledges / jumps)
+    // 3. Glacial Terraced Strata (gentle rock shelves / jumps)
     const addStrata = (sr: number, drop: number): number => {
-      const nShift = noiseWarp.noise(x * 0.012, z * 0.012) * 32.0;
+      const nShift = noiseWarp.noise(x * 0.008, z * 0.008) * 44.0;
       const local = r - (sr + nShift);
-      const step = 1 - smoothstep(-5.5, 5.5, local);
+      const step = 1 - smoothstep(-8.5, 8.5, local);
       const arc = smoothstep(-0.2, 0.8, Math.sin(theta * 2.0 + sr * 0.13) + Math.cos(theta * 3.0 - sr));
       return (step - 0.5) * drop * arc;
     };
     const strataCliffs =
-      addStrata(strata1, 15.0) + addStrata(strata2, 17.0) + addStrata(strata3, 13.0);
+      addStrata(strata1, 11.0) + addStrata(strata2, 12.0) + addStrata(strata3, 9.5);
 
-    // 4. Radial Hydraulic Erosion Trails (deep smooth banked bobsled-like mountain chutes!)
+    // 4. Radial Hydraulic Erosion Trails (wide smooth banked mountain chutes)
     const trailMask = sampleTrailMask(x, z);
-    const canyonCarve = -trailMask * 15.5;
+    const canyonCarve = -trailMask * 13.5;
     const roughnessDamp = 1 - trailMask * 0.72;
 
-    // Fine surface texture
-    const micro = noiseDetail.fbm(x * 0.045, z * 0.045, 3) * 2.8;
+    const micro = noiseDetail.fbm(x * 0.032, z * 0.032, 3) * 2.2;
 
     let h =
       baseElevation +
       ((buttressLift +
-        tectonicArête +
+        tectonicArete +
         tectonicBowl +
         secondaryCrags +
         strataCliffs * (1 - trailMask * 0.55)) *
@@ -195,16 +197,24 @@ export function generateMountain(seed: number): MountainData {
         micro) *
         activeSlope;
 
-    // 5. Crisp Summit Staging Plateau at the peak (r < 15m)
-    const summitFlat = 1 - smoothstep(7.5, 18.0, r);
-    const summitTarget = 242.5 - r * 0.16;
+    // 5. Crisp Summit Staging Plateau at the very peak (r < 20m)
+    const summitFlat = 1 - smoothstep(8.0, 22.0, r);
+    const summitTarget = PEAK_HEIGHT - r * 0.12;
     h = h * (1 - summitFlat) + summitTarget * summitFlat;
 
     // 6. Smooth circular NASCAR Finish Apron around r = FINISH_RADIUS
     const finishRing =
-      smoothstep(FINISH_RADIUS - 26, FINISH_RADIUS - 6, r) *
-      (1 - smoothstep(FINISH_RADIUS + 18, FINISH_RADIUS + 38, r));
+      smoothstep(FINISH_RADIUS - 32, FINISH_RADIUS - 8, r) *
+      (1 - smoothstep(FINISH_RADIUS + 24, FINISH_RADIUS + 48, r));
     h = h * (1 - finishRing) + 3.0 * finishRing;
+
+    // 7. STRICT PEAK GUARANTEE: No terrain anywhere is ever higher than the summit peak!
+    if (r > START_RADIUS) {
+      const maxAllowed = PEAK_HEIGHT - Math.min(28, (r - START_RADIUS) * 0.14);
+      if (h > maxAllowed) h = maxAllowed;
+    } else if (h > PEAK_HEIGHT) {
+      h = PEAK_HEIGHT;
+    }
 
     return h;
   };
@@ -265,42 +275,42 @@ export function generateMountain(seed: number): MountainData {
     const ny = normAttr.getY(i);
     const nVal = noiseDetail.noise(x * 0.04, z * 0.04) * 0.5 + 0.5;
 
-    if (y > 168) {
-      tmpColor.lerpColors(cSnowBlue, cGlacier, clamp((y - 165) / 45 + nVal * 0.25, 0, 1));
-    } else if (y > 112) {
-      const snowMix = smoothstep(115, 168, y + (nVal - 0.5) * 18);
+    if (y > 130) {
+      tmpColor.lerpColors(cSnowBlue, cGlacier, clamp((y - 128) / 38 + nVal * 0.25, 0, 1));
+    } else if (y > 88) {
+      const snowMix = smoothstep(90, 132, y + (nVal - 0.5) * 16);
       tmpColor.lerpColors(cTundra, cGlacier, snowMix);
-    } else if (y > 46) {
-      const midMix = smoothstep(46, 112, y + (nVal - 0.5) * 14);
+    } else if (y > 38) {
+      const midMix = smoothstep(38, 88, y + (nVal - 0.5) * 12);
       tmpColor.lerpColors(cAlpinePine, cTundra, midMix * 0.72);
     } else {
-      const lowMix = smoothstep(4, 48, y + (nVal - 0.5) * 10);
+      const lowMix = smoothstep(4, 40, y + (nVal - 0.5) * 8);
       tmpColor.lerpColors(cValleyGrass, cAlpinePine, lowMix);
     }
 
     // Highlight carved downward trails clearly so players can pick routes from the summit
     const tMask = sampleTrailMask(x, z);
     if (tMask > 0.06) {
-      trailCol.lerpColors(cTrailClay, cTrailSnow, smoothstep(85, 155, y));
+      trailCol.lerpColors(cTrailClay, cTrailSnow, smoothstep(72, 125, y));
       tmpColor.lerp(trailCol, tMask * 0.65);
     }
 
     // Steep tectonic cliff faces turn into dark sculpted granite
-    const cliffFactor = 1 - smoothstep(0.56, 0.79, ny);
+    const cliffFactor = 1 - smoothstep(0.62, 0.84, ny);
     if (cliffFactor > 0.01) {
       const rockCol = tmpColor.clone().lerpColors(cGraniteDark, cGraniteLight, nVal);
-      tmpColor.lerp(rockCol, cliffFactor * 0.94);
+      tmpColor.lerp(rockCol, cliffFactor * 0.92);
     }
 
     // NASCAR-style yellow warning apron + crisp checkered finish ring at FINISH_RADIUS
     const distFromFinish = Math.abs(r - FINISH_RADIUS);
-    if (distFromFinish < 4.5) {
+    if (distFromFinish < 5.5) {
       const theta = Math.atan2(x, z);
-      const ca = Math.floor(((theta + Math.PI) / (Math.PI * 2)) * 220);
-      const cr = Math.floor((r - FINISH_RADIUS) / 2.25);
+      const ca = Math.floor(((theta + Math.PI) / (Math.PI * 2)) * 320);
+      const cr = Math.floor((r - FINISH_RADIUS) / 2.75);
       const isWhite = ((ca + cr) & 1) === 0;
       tmpColor.copy(isWhite ? cWhite : cBlack);
-    } else if (distFromFinish < 7.2) {
+    } else if (distFromFinish < 9.0) {
       tmpColor.copy(cYellow);
     }
 
@@ -325,13 +335,13 @@ export function generateMountain(seed: number): MountainData {
 
   // --- Place Scenic Pine Groves (Well-spaced for wide open racing lanes!) ---
   const trees: TreeInstanceData[] = [];
-  const targetTrees = 260;
+  const targetTrees = 280;
   let attempts = 0;
-  while (trees.length < targetTrees && attempts < 4500) {
+  while (trees.length < targetTrees && attempts < 4800) {
     attempts++;
     const angle = rng.range(0, Math.PI * 2);
-    const radius = Math.sqrt(rng.next()) * (FINISH_RADIUS - 24);
-    if (radius < 40) continue;
+    const radius = Math.sqrt(rng.next()) * (FINISH_RADIUS - 32);
+    if (radius < 55) continue;
 
     const x = Math.sin(angle) * radius;
     const z = Math.cos(angle) * radius;
@@ -340,23 +350,23 @@ export function generateMountain(seed: number): MountainData {
     if (sampleTrailMask(x, z) > 0.24) continue;
 
     const y = sampleHeight(x, z);
-    if (y < 6 || y > 165) continue;
+    if (y < 6 || y > 132) continue;
 
     const n = sampleNormal(x, z);
-    if (n.y < 0.74) continue;
+    if (n.y < 0.76) continue;
 
     let tooClose = false;
     for (let i = 0; i < trees.length; i++) {
       const dx = trees[i].x - x;
       const dz = trees[i].z - z;
-      if (dx * dx + dz * dz < 36) {
+      if (dx * dx + dz * dz < 64) {
         tooClose = true;
         break;
       }
     }
     if (tooClose) continue;
 
-    const scale = rng.range(1.1, 2.05);
+    const scale = rng.range(1.2, 2.2);
     trees.push({
       x,
       y: y - 0.45,
@@ -365,7 +375,7 @@ export function generateMountain(seed: number): MountainData {
       rotationY: rng.range(0, Math.PI * 2),
       trunkRadius: 0.48 * scale,
       trunkHeight: 3.1 * scale,
-      snowy: y > 118,
+      snowy: y > 96,
     });
   }
 
@@ -618,17 +628,18 @@ export function generateMountain(seed: number): MountainData {
   });
   disposables.push(peakGeom, peakMat, snowCapGeom, snowCapMat);
 
-  const numPeaks = 30;
+  const numPeaks = 32;
   for (let i = 0; i < numPeaks; i++) {
     const angle = (i / numPeaks) * Math.PI * 2;
-    const dist = rng.range(520, 680);
+    const dist = rng.range(860, 1080);
     const px = Math.cos(angle) * dist;
     const pz = Math.sin(angle) * dist;
-    const h = rng.range(220, 380);
-    const r = rng.range(130, 230);
+    // Keep distant foothills lower than the main peak so your summit is the highest point in the world
+    const h = rng.range(115, 165);
+    const r = rng.range(180, 310);
 
     const pMesh = new THREE.Mesh(peakGeom, peakMat);
-    pMesh.position.set(px, h * 0.45 - 40, pz);
+    pMesh.position.set(px, h * 0.45 - 20, pz);
     pMesh.scale.set(r, h, r);
     pMesh.rotation.y = rng.range(0, Math.PI);
     distantGroup.add(pMesh);
