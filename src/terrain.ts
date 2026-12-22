@@ -59,15 +59,13 @@ export function generateMountain(seed: number): MountainData {
     trailWidth.push(rng.range(0.14, 0.26));
   }
 
-  // Asymmetric shoulder buttresses / off-center ridges to break radial symmetry
-  const buttresses = [0, 1, 2, 3].map((idx) => {
-    const a = baseRotation + idx * 1.55 + rng.range(-0.45, 0.45);
-    const dist = rng.range(135, 310);
+  // Asymmetric radial ridge spurs (never isolated mounds that create uphill traps)
+  const spurs = [0, 1, 2, 3].map((idx) => {
+    const a = baseRotation + idx * 1.55 + rng.range(-0.4, 0.4);
     return {
-      x: Math.sin(a) * dist,
-      z: Math.cos(a) * dist,
-      radius: rng.range(85, 150),
-      height: rng.range(18, 36),
+      angle: a,
+      width: rng.range(0.32, 0.58),
+      strength: rng.range(14, 28),
     };
   });
 
@@ -115,7 +113,7 @@ export function generateMountain(seed: number): MountainData {
     return maxMask * fadeEnds;
   };
 
-  const sampleHeight = (x: number, z: number): number => {
+  const sampleRawHeight = (x: number, z: number): number => {
     const r = Math.hypot(x, z);
     const theta = Math.atan2(x, z);
     const t = clamp((r - START_RADIUS) / (FINISH_RADIUS - START_RADIUS), 0, 1.35);
@@ -128,16 +126,15 @@ export function generateMountain(seed: number): MountainData {
       const spurBias = Math.cos(angleDiff(theta, spurAngle));
       const lowFreqAsym = noiseWarp.fbm(x * 0.0022, z * 0.0022, 2);
       const localExponent = clamp(
-        1.22 + steepBias * 0.36 - spurBias * 0.24 + lowFreqAsym * 0.24,
-        0.82,
-        1.85
+        1.22 + steepBias * 0.34 - spurBias * 0.22 + lowFreqAsym * 0.22,
+        0.84,
+        1.82
       );
 
       const slope = Math.pow(1 - tClamped, localExponent);
-      const shoulder = Math.sin(tClamped * Math.PI) * (6.0 + spurBias * 14.0);
+      const shoulder = Math.sin(tClamped * Math.PI) * (5.0 + spurBias * 12.0);
       baseElevation = 3.0 + (PEAK_HEIGHT - 3.0) * slope + shoulder;
     } else {
-      // Wide flat NASCAR finish apron, then gentle outer valley berm
       const past = r - FINISH_RADIUS;
       baseElevation = 3.0 + smoothstep(28, 85, past) * 28.0;
     }
@@ -145,52 +142,51 @@ export function generateMountain(seed: number): MountainData {
     const activeSlope =
       smoothstep(24, 72, r) * (1 - smoothstep(FINISH_RADIUS - 42, FINISH_RADIUS - 8, r));
 
-    // Off-center rocky shoulder buttresses for natural asymmetry
-    let buttressLift = 0;
-    for (let i = 0; i < buttresses.length; i++) {
-      const b = buttresses[i];
-      const d = Math.hypot(x - b.x, z - b.z);
-      if (d < b.radius * 1.45) {
-        const falloff = Math.exp(-(d * d) / (b.radius * b.radius * 0.55));
-        buttressLift += b.height * falloff;
+    // Asymmetric radiating ridge spurs (decay smoothly downhill so they never form uphill pockets)
+    let spurLift = 0;
+    for (let i = 0; i < spurs.length; i++) {
+      const sp = spurs[i];
+      const dA = Math.abs(angleDiff(theta, sp.angle));
+      if (dA < sp.width) {
+        const angular = 1 - smoothstep(0, sp.width, dA);
+        const radialDecay = Math.pow(1 - clamp(t, 0, 1), 0.9);
+        spurLift += sp.strength * angular * radialDecay;
       }
     }
 
-    // 2. Domain-Warped Worley Tectonic Facets (broad ridges, arêtes, glacial bowls)
-    const warpX = x + noiseWarp.fbm(x * 0.0042, z * 0.0042, 3) * 68.0;
-    const warpZ = z + noiseWarp.fbm(x * 0.0042 + 73.1, z * 0.0042 - 41.7, 3) * 68.0;
+    // 2. Domain-Warped Worley Tectonic Ridges (only positive arêtes & facets — NO f1 craters/bowls!)
+    const warpX = x + noiseWarp.fbm(x * 0.0042, z * 0.0042, 3) * 62.0;
+    const warpZ = z + noiseWarp.fbm(x * 0.0042 + 73.1, z * 0.0042 - 41.7, 3) * 62.0;
 
     const wMacro = noiseTectonic.worley(warpX * 0.0072, warpZ * 0.0072);
     const wMid = noiseTectonic.worley(warpX * 0.016, warpZ * 0.016);
 
-    const tectonicArete = Math.pow(clamp(1.0 - wMacro.edge * 1.35, 0, 1), 1.8) * 22.0;
-    const tectonicBowl = (wMacro.f1 - 0.55) * 18.0;
-    const secondaryCrags = (1.0 - wMid.f1) * 7.5;
+    const tectonicArete = Math.pow(clamp(1.0 - wMacro.edge * 1.4, 0, 1), 1.7) * 20.0;
+    const secondaryRidges = Math.pow(clamp(1.0 - wMid.edge * 1.5, 0, 1), 1.6) * 7.5;
 
-    // 3. Glacial Terraced Strata (gentle rock shelves / jumps)
+    // 3. Glacial Terraced Strata (downward-dropping ledges only)
     const addStrata = (sr: number, drop: number): number => {
-      const nShift = noiseWarp.noise(x * 0.008, z * 0.008) * 44.0;
+      const nShift = noiseWarp.noise(x * 0.008, z * 0.008) * 40.0;
       const local = r - (sr + nShift);
-      const step = 1 - smoothstep(-8.5, 8.5, local);
+      const step = 1 - smoothstep(-9.0, 9.0, local);
       const arc = smoothstep(-0.2, 0.8, Math.sin(theta * 2.0 + sr * 0.13) + Math.cos(theta * 3.0 - sr));
       return (step - 0.5) * drop * arc;
     };
     const strataCliffs =
-      addStrata(strata1, 11.0) + addStrata(strata2, 12.0) + addStrata(strata3, 9.5);
+      addStrata(strata1, 10.0) + addStrata(strata2, 11.0) + addStrata(strata3, 9.0);
 
-    // 4. Radial Hydraulic Erosion Trails (wide smooth banked mountain chutes)
+    // 4. Radial Hydraulic Erosion Trails (wide smooth banked downward chutes)
     const trailMask = sampleTrailMask(x, z);
-    const canyonCarve = -trailMask * 13.5;
-    const roughnessDamp = 1 - trailMask * 0.72;
+    const canyonCarve = -trailMask * 13.0;
+    const roughnessDamp = 1 - trailMask * 0.75;
 
-    const micro = noiseDetail.fbm(x * 0.032, z * 0.032, 3) * 2.2;
+    const micro = noiseDetail.fbm(x * 0.032, z * 0.032, 3) * 1.8;
 
     let h =
       baseElevation +
-      ((buttressLift +
+      ((spurLift +
         tectonicArete +
-        tectonicBowl +
-        secondaryCrags +
+        secondaryRidges +
         strataCliffs * (1 - trailMask * 0.55)) *
         roughnessDamp +
         canyonCarve +
@@ -219,8 +215,71 @@ export function generateMountain(seed: number): MountainData {
     return h;
   };
 
+  // --- Build Grid & Run Radial Anti-Bowl Drainage Pass ---
+  // Guarantees every point on the mountain drains strictly downhill with zero closed bowls!
+  const gridN = SEGMENTS + 1;
+  const halfSize = TERRAIN_SIZE * 0.5;
+  const cellStep = TERRAIN_SIZE / SEGMENTS;
+  const heights = new Float32Array(gridN * gridN);
+  const radii = new Float32Array(gridN * gridN);
+  const order = new Uint32Array(gridN * gridN);
+
+  for (let iz = 0; iz < gridN; iz++) {
+    const z = -halfSize + iz * cellStep;
+    for (let ix = 0; ix < gridN; ix++) {
+      const x = -halfSize + ix * cellStep;
+      const idx = iz * gridN + ix;
+      heights[idx] = sampleRawHeight(x, z);
+      radii[idx] = Math.hypot(x, z);
+      order[idx] = idx;
+    }
+  }
+
+  // Sort vertices from peak outward so uphill parents are always finalized first
+  order.sort((a, b) => radii[a] - radii[b]);
+
+  const sampleGridBilinear = (x: number, z: number): number => {
+    const gx = clamp((x + halfSize) / cellStep, 0, SEGMENTS);
+    const gz = clamp((z + halfSize) / cellStep, 0, SEGMENTS);
+    const ix = Math.min(SEGMENTS - 1, Math.floor(gx));
+    const iz = Math.min(SEGMENTS - 1, Math.floor(gz));
+    const fx = gx - ix;
+    const fz = gz - iz;
+    const h00 = heights[iz * gridN + ix];
+    const h10 = heights[iz * gridN + ix + 1];
+    const h01 = heights[(iz + 1) * gridN + ix];
+    const h11 = heights[(iz + 1) * gridN + ix + 1];
+    const hx0 = h00 + (h10 - h00) * fx;
+    const hx1 = h01 + (h11 - h01) * fx;
+    return hx0 + (hx1 - hx0) * fz;
+  };
+
+  // Enforce strict radial downhill monotonicity between summit and finish apron
+  const uphillLookDist = cellStep * 1.35;
+  const minRadialDrop = uphillLookDist * 0.11; // >= ~6.3° guaranteed downhill drainage everywhere
+  for (let k = 0; k < order.length; k++) {
+    const idx = order[k];
+    const r = radii[idx];
+    if (r <= START_RADIUS + 2 || r >= FINISH_RADIUS - 14) continue;
+
+    const iz = Math.floor(idx / gridN);
+    const ix = idx - iz * gridN;
+    const x = -halfSize + ix * cellStep;
+    const z = -halfSize + iz * cellStep;
+
+    const ux = x / r;
+    const uz = z / r;
+    const uphillH = sampleGridBilinear(x - ux * uphillLookDist, z - uz * uphillLookDist);
+    const maxHere = Math.max(3.0, uphillH - minRadialDrop);
+    if (heights[idx] > maxHere) {
+      heights[idx] = maxHere;
+    }
+  }
+
+  const sampleHeight = (x: number, z: number): number => sampleGridBilinear(x, z);
+
   const sampleNormal = (x: number, z: number): THREE.Vector3 => {
-    const eps = 1.1;
+    const eps = 1.4;
     const hL = sampleHeight(x - eps, z);
     const hR = sampleHeight(x + eps, z);
     const hD = sampleHeight(x, z - eps);
@@ -231,7 +290,7 @@ export function generateMountain(seed: number): MountainData {
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
 
-  // --- Build Colossal 360° Terrain Mesh ---
+  // --- Build Colossal 360° Bowl-Free Terrain Mesh ---
   const geom = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, SEGMENTS, SEGMENTS);
   geom.rotateX(-Math.PI / 2);
 
