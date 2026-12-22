@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Noise2D, SeededRandom } from './noise';
 import { RockInstanceData, TreeInstanceData } from './types';
 
-// Massive wide 360-degree alpine mountain (~1200m across, gentle sweeping 185m descent!)
+// Massive wide 360-degree alpine mountain (~1200m across, sweeping 185m descent)
 export const TERRAIN_SIZE = 1200;
 export const SEGMENTS = 240;
 
@@ -33,8 +33,53 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 /**
- * Generates a colossal 360-degree alpine mountain using Domain-Warped Worley
- * Tectonic Facets + Simulated Radial Hydraulic Erosion Canyons.
+ * Generates a tileable procedural rock/snow micro-bump texture so close-up
+ * terrain surfaces catch directional sunlight with crisp tactile detail.
+ */
+function createTerrainDetailBumpTexture(seed: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const img = ctx.createImageData(size, size);
+  const data = img.data;
+  const n = new Noise2D(seed + 9991);
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      // Seamless toroidal sampling approximation using blended periodic coords
+      const u = (x / size) * Math.PI * 2;
+      const v = (y / size) * Math.PI * 2;
+      const sx = Math.cos(u) * 2.2 + Math.sin(u) * 2.2;
+      const sy = Math.cos(v) * 2.2 + Math.sin(v) * 2.2;
+      const val =
+        n.fbm(sx * 1.8, sy * 1.8, 3) * 0.55 +
+        n.ridged(sx * 3.4 + 11, sy * 3.4 - 7, 2) * 0.45;
+      const byte = Math.floor(clamp(val * 0.5 + 0.5, 0, 1) * 255);
+      const idx = (y * size + x) * 4;
+      data[idx] = byte;
+      data[idx + 1] = byte;
+      data[idx + 2] = byte;
+      data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(44, 44);
+  return tex;
+}
+
+/**
+ * Generates a colossal, asymmetric, bowl-free 360° alpine mountain using:
+ * 1. Asymmetric tectonic peak + Worley arêtes
+ * 2. 28,000-droplet Particle-Based Hydraulic Erosion (carving natural branching couloirs & flow maps)
+ * 3. Thermal Talus Erosion (smoothing sheer spikes into rocky scree)
+ * 4. Radial Anti-Bowl Drainage Pass + Peak Height Guarantee
+ * 5. Crevice Ambient Occlusion + Flow-Map Biome Coloring + Micro-Detail Bump Shading
  */
 export function generateMountain(seed: number): MountainData {
   const noiseWarp = new Noise2D(seed + 101);
@@ -42,38 +87,21 @@ export function generateMountain(seed: number): MountainData {
   const noiseDetail = new Noise2D(seed + 7919);
   const rng = new SeededRandom(seed + 4242);
 
-  // Generate 10 asymmetrically distributed meandering erosion trails around 360°
-  const trailCount = 10;
-  const trailAngles: number[] = [];
-  const trailBend1: number[] = [];
-  const trailBend2: number[] = [];
-  const trailWidth: number[] = [];
   const baseRotation = rng.range(0, Math.PI * 2);
 
-  for (let i = 0; i < trailCount; i++) {
-    // Non-uniform spacing so some mountain faces have clustered chutes and others are wild crags
-    const uneven = baseRotation + (i / trailCount) * Math.PI * 2 + Math.sin(i * 1.7) * 0.22;
-    trailAngles.push(uneven + rng.range(-0.18, 0.18));
-    trailBend1.push(rng.range(-0.34, 0.34));
-    trailBend2.push(rng.range(-0.22, 0.22));
-    trailWidth.push(rng.range(0.14, 0.26));
-  }
-
-  // Asymmetric radial ridge spurs (never isolated mounds that create uphill traps)
-  const spurs = [0, 1, 2, 3].map((idx) => {
-    const a = baseRotation + idx * 1.55 + rng.range(-0.4, 0.4);
+  // Asymmetric radiating ridge spurs
+  const spurs = [0, 1, 2, 3, 4].map((idx) => {
+    const a = baseRotation + idx * 1.25 + rng.range(-0.35, 0.35);
     return {
       angle: a,
-      width: rng.range(0.32, 0.58),
-      strength: rng.range(14, 28),
+      width: rng.range(0.28, 0.55),
+      strength: rng.range(12, 28),
     };
   });
 
-  // Directional slope asymmetry parameters (one side steeper, opposite side long alpine spur)
   const steepFaceAngle = rng.range(0, Math.PI * 2);
   const spurAngle = steepFaceAngle + rng.range(2.2, 3.8);
 
-  // Terraced glacial rock strata distances
   const strata1 = rng.range(125, 170);
   const strata2 = rng.range(240, 300);
   const strata3 = rng.range(355, 410);
@@ -85,40 +113,20 @@ export function generateMountain(seed: number): MountainData {
     return d;
   };
 
-  /** Returns [0..1] for how deeply (x, z) sits inside a water-carved downward canyon trail */
-  const sampleTrailMask = (x: number, z: number): number => {
-    const r = Math.hypot(x, z);
-    if (r < 10 || r > FINISH_RADIUS - 4) return 0;
-
-    // Slight domain warp on polar angle so canyons meander organically
-    const warp = noiseWarp.fbm(x * 0.008, z * 0.008, 2) * 0.14;
-    const theta = Math.atan2(x, z) + warp;
-    const rNorm = clamp((r - 12) / (FINISH_RADIUS - 18), 0, 1);
-
-    let maxMask = 0;
-    for (let i = 0; i < trailCount; i++) {
-      const targetAngle =
-        trailAngles[i] +
-        Math.sin(rNorm * Math.PI * 1.5) * trailBend1[i] +
-        Math.sin(rNorm * Math.PI * 3.0) * trailBend2[i];
-      const dTheta = Math.abs(angleDiff(theta, targetAngle));
-      // Physical width widens slightly as trails fan into lower alluvial valleys
-      const halfAngle = trailWidth[i] / (0.65 + rNorm * 1.55);
-      const m = 1 - smoothstep(halfAngle * 0.3, halfAngle, dTheta);
-      if (m > maxMask) maxMask = m;
-    }
-
-    const fadeEnds =
-      smoothstep(10, 26, r) * (1 - smoothstep(FINISH_RADIUS - 28, FINISH_RADIUS - 4, r));
-    return maxMask * fadeEnds;
-  };
+  // --- Step 1: Initial Asymmetric Tectonic Massif ---
+  const gridN = SEGMENTS + 1;
+  const halfSize = TERRAIN_SIZE * 0.5;
+  const cellStep = TERRAIN_SIZE / SEGMENTS;
+  const heights = new Float32Array(gridN * gridN);
+  const flowMap = new Float32Array(gridN * gridN);
+  const radii = new Float32Array(gridN * gridN);
+  const order = new Uint32Array(gridN * gridN);
 
   const sampleRawHeight = (x: number, z: number): number => {
     const r = Math.hypot(x, z);
     const theta = Math.atan2(x, z);
     const t = clamp((r - START_RADIUS) / (FINISH_RADIUS - START_RADIUS), 0, 1.35);
 
-    // 1. Wide, sweeping, asymmetric alpine massif profile (PEAK_HEIGHT 185m down to 3m over 490m)
     let baseElevation: number;
     if (r <= FINISH_RADIUS) {
       const tClamped = clamp(t, 0, 1);
@@ -126,45 +134,41 @@ export function generateMountain(seed: number): MountainData {
       const spurBias = Math.cos(angleDiff(theta, spurAngle));
       const lowFreqAsym = noiseWarp.fbm(x * 0.0022, z * 0.0022, 2);
       const localExponent = clamp(
-        1.22 + steepBias * 0.34 - spurBias * 0.22 + lowFreqAsym * 0.22,
+        1.2 + steepBias * 0.34 - spurBias * 0.22 + lowFreqAsym * 0.22,
         0.84,
-        1.82
+        1.8
       );
-
       const slope = Math.pow(1 - tClamped, localExponent);
       const shoulder = Math.sin(tClamped * Math.PI) * (5.0 + spurBias * 12.0);
       baseElevation = 3.0 + (PEAK_HEIGHT - 3.0) * slope + shoulder;
     } else {
       const past = r - FINISH_RADIUS;
-      baseElevation = 3.0 + smoothstep(28, 85, past) * 28.0;
+      baseElevation = 3.0 + smoothstep(28, 85, past) * 26.0;
     }
 
     const activeSlope =
-      smoothstep(24, 72, r) * (1 - smoothstep(FINISH_RADIUS - 42, FINISH_RADIUS - 8, r));
+      smoothstep(20, 68, r) * (1 - smoothstep(FINISH_RADIUS - 42, FINISH_RADIUS - 8, r));
 
-    // Asymmetric radiating ridge spurs (decay smoothly downhill so they never form uphill pockets)
     let spurLift = 0;
     for (let i = 0; i < spurs.length; i++) {
       const sp = spurs[i];
       const dA = Math.abs(angleDiff(theta, sp.angle));
       if (dA < sp.width) {
         const angular = 1 - smoothstep(0, sp.width, dA);
-        const radialDecay = Math.pow(1 - clamp(t, 0, 1), 0.9);
+        const radialDecay = Math.pow(1 - clamp(t, 0, 1), 0.85);
         spurLift += sp.strength * angular * radialDecay;
       }
     }
 
-    // 2. Domain-Warped Worley Tectonic Ridges (only positive arêtes & facets — NO f1 craters/bowls!)
+    // Domain-warped Worley arêtes (crisp alpine ridges)
     const warpX = x + noiseWarp.fbm(x * 0.0042, z * 0.0042, 3) * 62.0;
     const warpZ = z + noiseWarp.fbm(x * 0.0042 + 73.1, z * 0.0042 - 41.7, 3) * 62.0;
-
     const wMacro = noiseTectonic.worley(warpX * 0.0072, warpZ * 0.0072);
     const wMid = noiseTectonic.worley(warpX * 0.016, warpZ * 0.016);
 
-    const tectonicArete = Math.pow(clamp(1.0 - wMacro.edge * 1.4, 0, 1), 1.7) * 20.0;
-    const secondaryRidges = Math.pow(clamp(1.0 - wMid.edge * 1.5, 0, 1), 1.6) * 7.5;
+    const tectonicArete = Math.pow(clamp(1.0 - wMacro.edge * 1.4, 0, 1), 1.7) * 22.0;
+    const secondaryRidges = Math.pow(clamp(1.0 - wMid.edge * 1.5, 0, 1), 1.6) * 8.5;
 
-    // 3. Glacial Terraced Strata (downward-dropping ledges only)
     const addStrata = (sr: number, drop: number): number => {
       const nShift = noiseWarp.noise(x * 0.008, z * 0.008) * 40.0;
       const local = r - (sr + nShift);
@@ -175,54 +179,22 @@ export function generateMountain(seed: number): MountainData {
     const strataCliffs =
       addStrata(strata1, 10.0) + addStrata(strata2, 11.0) + addStrata(strata3, 9.0);
 
-    // 4. Radial Hydraulic Erosion Trails (wide smooth banked downward chutes)
-    const trailMask = sampleTrailMask(x, z);
-    const canyonCarve = -trailMask * 13.0;
-    const roughnessDamp = 1 - trailMask * 0.75;
-
-    const micro = noiseDetail.fbm(x * 0.032, z * 0.032, 3) * 1.8;
+    const micro = noiseDetail.fbm(x * 0.032, z * 0.032, 3) * 2.0;
 
     let h =
       baseElevation +
-      ((spurLift +
-        tectonicArete +
-        secondaryRidges +
-        strataCliffs * (1 - trailMask * 0.55)) *
-        roughnessDamp +
-        canyonCarve +
-        micro) *
-        activeSlope;
+      (spurLift + tectonicArete + secondaryRidges + strataCliffs + micro) * activeSlope;
 
-    // 5. Crisp Summit Staging Plateau at the very peak (r < 20m)
     const summitFlat = 1 - smoothstep(8.0, 22.0, r);
-    const summitTarget = PEAK_HEIGHT - r * 0.12;
-    h = h * (1 - summitFlat) + summitTarget * summitFlat;
+    h = h * (1 - summitFlat) + (PEAK_HEIGHT - r * 0.12) * summitFlat;
 
-    // 6. Smooth circular NASCAR Finish Apron around r = FINISH_RADIUS
     const finishRing =
       smoothstep(FINISH_RADIUS - 32, FINISH_RADIUS - 8, r) *
       (1 - smoothstep(FINISH_RADIUS + 24, FINISH_RADIUS + 48, r));
     h = h * (1 - finishRing) + 3.0 * finishRing;
 
-    // 7. STRICT PEAK GUARANTEE: No terrain anywhere is ever higher than the summit peak!
-    if (r > START_RADIUS) {
-      const maxAllowed = PEAK_HEIGHT - Math.min(28, (r - START_RADIUS) * 0.14);
-      if (h > maxAllowed) h = maxAllowed;
-    } else if (h > PEAK_HEIGHT) {
-      h = PEAK_HEIGHT;
-    }
-
     return h;
   };
-
-  // --- Build Grid & Run Radial Anti-Bowl Drainage Pass ---
-  // Guarantees every point on the mountain drains strictly downhill with zero closed bowls!
-  const gridN = SEGMENTS + 1;
-  const halfSize = TERRAIN_SIZE * 0.5;
-  const cellStep = TERRAIN_SIZE / SEGMENTS;
-  const heights = new Float32Array(gridN * gridN);
-  const radii = new Float32Array(gridN * gridN);
-  const order = new Uint32Array(gridN * gridN);
 
   for (let iz = 0; iz < gridN; iz++) {
     const z = -halfSize + iz * cellStep;
@@ -235,32 +207,161 @@ export function generateMountain(seed: number): MountainData {
     }
   }
 
-  // Sort vertices from peak outward so uphill parents are always finalized first
+  // --- Step 2: 28,000-Droplet Particle-Based Hydraulic Erosion ---
+  // Carves natural branching alpine couloirs, ridges, and records real water flowMap!
+  const numDroplets = 28000;
+  const inertia = 0.22;
+  const sedimentCapacityFactor = 3.2;
+  const minSedimentCapacity = 0.02;
+  const erodeSpeed = 0.34;
+  const depositSpeed = 0.22;
+  const evaporateSpeed = 0.016;
+  const gravity = 4.0;
+  const maxSteps = 58;
+
+  for (let d = 0; d < numDroplets; d++) {
+    // Spawn droplets across the upper & mid mountain slopes
+    const spawnAngle = rng.range(0, Math.PI * 2);
+    const spawnR = rng.range(18, FINISH_RADIUS - 60);
+    let px = (Math.sin(spawnAngle) * spawnR + halfSize) / cellStep;
+    let pz = (Math.cos(spawnAngle) * spawnR + halfSize) / cellStep;
+    let dirX = 0;
+    let dirZ = 0;
+    let speed = 1.0;
+    let water = 1.0;
+    let sediment = 0.0;
+
+    for (let step = 0; step < maxSteps; step++) {
+      const ix = Math.floor(px);
+      const iz = Math.floor(pz);
+      if (ix < 2 || ix >= gridN - 3 || iz < 2 || iz >= gridN - 3) break;
+
+      const fx = px - ix;
+      const fz = pz - iz;
+      const idx = iz * gridN + ix;
+
+      // Stop eroding once droplet reaches the flat finish apron
+      if (radii[idx] > FINISH_RADIUS - 22 || radii[idx] < 16) break;
+
+      const h00 = heights[idx];
+      const h10 = heights[idx + 1];
+      const h01 = heights[idx + gridN];
+      const h11 = heights[idx + gridN + 1];
+
+      const gradX = (h10 - h00) * (1 - fz) + (h11 - h01) * fz;
+      const gradZ = (h01 - h00) * (1 - fx) + (h11 - h10) * fx;
+      const height =
+        h00 * (1 - fx) * (1 - fz) +
+        h10 * fx * (1 - fz) +
+        h01 * (1 - fx) * fz +
+        h11 * fx * fz;
+
+      dirX = dirX * inertia - gradX * (1 - inertia);
+      dirZ = dirZ * inertia - gradZ * (1 - inertia);
+      const len = Math.hypot(dirX, dirZ);
+      if (len < 1e-5) break;
+      dirX /= len;
+      dirZ /= len;
+
+      px += dirX;
+      pz += dirZ;
+
+      const nix = Math.floor(px);
+      const niz = Math.floor(pz);
+      if (nix < 2 || nix >= gridN - 3 || niz < 2 || niz >= gridN - 3) break;
+
+      const nfx = px - nix;
+      const nfz = pz - niz;
+      const nidx = niz * gridN + nix;
+      const newHeight =
+        heights[nidx] * (1 - nfx) * (1 - nfz) +
+        heights[nidx + 1] * nfx * (1 - nfz) +
+        heights[nidx + gridN] * (1 - nfx) * nfz +
+        heights[nidx + gridN + 1] * nfx * nfz;
+
+      const deltaHeight = newHeight - height;
+      const capacity = Math.max(-deltaHeight * speed * water * sedimentCapacityFactor, minSedimentCapacity);
+
+      // Record water flow for natural trail/couloir shading!
+      flowMap[idx] += water * 0.28;
+
+      if (sediment > capacity || deltaHeight > 0) {
+        const amountToDeposit =
+          deltaHeight > 0 ? Math.min(deltaHeight, sediment) : (sediment - capacity) * depositSpeed;
+        sediment -= amountToDeposit;
+        heights[idx] += amountToDeposit * (1 - fx) * (1 - fz);
+        heights[idx + 1] += amountToDeposit * fx * (1 - fz);
+        heights[idx + gridN] += amountToDeposit * (1 - fx) * fz;
+        heights[idx + gridN + 1] += amountToDeposit * fx * fz;
+      } else {
+        const amountToErode = Math.min((capacity - sediment) * erodeSpeed, -deltaHeight);
+        // Distribute erosion smoothly over 3x3 neighborhood so gullies look carved, not jagged
+        const centerW = 0.44;
+        const sideW = 0.14;
+        heights[idx] -= amountToErode * centerW;
+        heights[idx - 1] -= amountToErode * sideW;
+        heights[idx + 1] -= amountToErode * sideW;
+        heights[idx - gridN] -= amountToErode * sideW;
+        heights[idx + gridN] -= amountToErode * sideW;
+        sediment += amountToErode;
+      }
+
+      speed = Math.sqrt(Math.max(0.05, speed * speed + deltaHeight * gravity));
+      water *= 1 - evaporateSpeed;
+    }
+  }
+
+  // --- Step 3: Thermal Talus Erosion (2 passes to smooth harsh spikes into natural scree) ---
+  const talusThreshold = cellStep * 0.72;
+  for (let iter = 0; iter < 2; iter++) {
+    for (let iz = 2; iz < gridN - 2; iz++) {
+      for (let ix = 2; ix < gridN - 2; ix++) {
+        const idx = iz * gridN + ix;
+        if (radii[idx] < 16 || radii[idx] > FINISH_RADIUS - 18) continue;
+        const h = heights[idx];
+        const neighbors = [idx - 1, idx + 1, idx - gridN, idx + gridN];
+        for (let n = 0; n < 4; n++) {
+          const nIdx = neighbors[n];
+          const diff = h - heights[nIdx];
+          if (diff > talusThreshold) {
+            const transfer = (diff - talusThreshold) * 0.22;
+            heights[idx] -= transfer;
+            heights[nIdx] += transfer;
+          }
+        }
+      }
+    }
+  }
+
+  // --- Step 4: Radial Anti-Bowl Drainage Pass & Strict Peak Ceiling ---
   order.sort((a, b) => radii[a] - radii[b]);
 
-  const sampleGridBilinear = (x: number, z: number): number => {
+  const sampleGridBilinear = (arr: Float32Array, x: number, z: number): number => {
     const gx = clamp((x + halfSize) / cellStep, 0, SEGMENTS);
     const gz = clamp((z + halfSize) / cellStep, 0, SEGMENTS);
     const ix = Math.min(SEGMENTS - 1, Math.floor(gx));
     const iz = Math.min(SEGMENTS - 1, Math.floor(gz));
     const fx = gx - ix;
     const fz = gz - iz;
-    const h00 = heights[iz * gridN + ix];
-    const h10 = heights[iz * gridN + ix + 1];
-    const h01 = heights[(iz + 1) * gridN + ix];
-    const h11 = heights[(iz + 1) * gridN + ix + 1];
+    const h00 = arr[iz * gridN + ix];
+    const h10 = arr[iz * gridN + ix + 1];
+    const h01 = arr[(iz + 1) * gridN + ix];
+    const h11 = arr[(iz + 1) * gridN + ix + 1];
     const hx0 = h00 + (h10 - h00) * fx;
     const hx1 = h01 + (h11 - h01) * fx;
     return hx0 + (hx1 - hx0) * fz;
   };
 
-  // Enforce strict radial downhill monotonicity between summit and finish apron
   const uphillLookDist = cellStep * 1.35;
-  const minRadialDrop = uphillLookDist * 0.11; // >= ~6.3° guaranteed downhill drainage everywhere
+  const minRadialDrop = uphillLookDist * 0.11;
   for (let k = 0; k < order.length; k++) {
     const idx = order[k];
     const r = radii[idx];
-    if (r <= START_RADIUS + 2 || r >= FINISH_RADIUS - 14) continue;
+    if (r <= START_RADIUS) {
+      if (heights[idx] > PEAK_HEIGHT) heights[idx] = PEAK_HEIGHT;
+      continue;
+    }
+    if (r >= FINISH_RADIUS - 14) continue;
 
     const iz = Math.floor(idx / gridN);
     const ix = idx - iz * gridN;
@@ -269,14 +370,19 @@ export function generateMountain(seed: number): MountainData {
 
     const ux = x / r;
     const uz = z / r;
-    const uphillH = sampleGridBilinear(x - ux * uphillLookDist, z - uz * uphillLookDist);
-    const maxHere = Math.max(3.0, uphillH - minRadialDrop);
+    const uphillH = sampleGridBilinear(heights, x - ux * uphillLookDist, z - uz * uphillLookDist);
+    const maxHere = Math.min(
+      PEAK_HEIGHT - Math.min(28, (r - START_RADIUS) * 0.14),
+      Math.max(3.0, uphillH - minRadialDrop)
+    );
     if (heights[idx] > maxHere) {
       heights[idx] = maxHere;
     }
   }
 
-  const sampleHeight = (x: number, z: number): number => sampleGridBilinear(x, z);
+  const sampleHeight = (x: number, z: number): number => sampleGridBilinear(heights, x, z);
+  const sampleTrailMask = (x: number, z: number): number =>
+    clamp(sampleGridBilinear(flowMap, x, z) / 2.2, 0, 1);
 
   const sampleNormal = (x: number, z: number): THREE.Vector3 => {
     const eps = 1.4;
@@ -290,7 +396,7 @@ export function generateMountain(seed: number): MountainData {
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
 
-  // --- Build Colossal 360° Bowl-Free Terrain Mesh ---
+  // --- Build Eroded 360° Terrain Mesh ---
   const geom = new THREE.PlaneGeometry(TERRAIN_SIZE, TERRAIN_SIZE, SEGMENTS, SEGMENTS);
   geom.rotateX(-Math.PI / 2);
 
@@ -307,24 +413,24 @@ export function generateMountain(seed: number): MountainData {
   geom.computeBoundingSphere();
   disposables.push(geom);
 
-  // --- High-Contrast Alpine Biome + Eroded Trail + Checkered Finish Ring Coloring ---
+  // --- Step 5: Crevice Ambient Occlusion + Flow-Map Biome Coloring ---
   const normAttr = geom.attributes.normal as THREE.BufferAttribute;
   const colors = new Float32Array(posAttr.count * 3);
 
-  const cGlacier = new THREE.Color('#f1f8ff');
-  const cSnowBlue = new THREE.Color('#c7dff7');
-  const cTrailSnow = new THREE.Color('#e0f2fe');
-  const cTrailClay = new THREE.Color('#b49b79');
-  const cGraniteDark = new THREE.Color('#3d4654');
-  const cGraniteLight = new THREE.Color('#6b7687');
-  const cTundra = new THREE.Color('#7a7d66');
-  const cAlpinePine = new THREE.Color('#427347');
-  const cValleyGrass = new THREE.Color('#348c44');
+  const cGlacier = new THREE.Color('#f4f9ff');
+  const cSnowShadow = new THREE.Color('#bdd7f2');
+  const cFlowSnow = new THREE.Color('#dbeafe');
+  const cFlowGravel = new THREE.Color('#9c8c74');
+  const cGraniteDark = new THREE.Color('#374151');
+  const cGraniteLight = new THREE.Color('#6b7788');
+  const cTundra = new THREE.Color('#777c62');
+  const cAlpinePine = new THREE.Color('#3d6e43');
+  const cValleyGrass = new THREE.Color('#318642');
   const cWhite = new THREE.Color('#f8fafc');
   const cBlack = new THREE.Color('#0f172a');
   const cYellow = new THREE.Color('#facc15');
   const tmpColor = new THREE.Color();
-  const trailCol = new THREE.Color();
+  const flowCol = new THREE.Color();
 
   for (let i = 0; i < posAttr.count; i++) {
     const x = posAttr.getX(i);
@@ -334,32 +440,47 @@ export function generateMountain(seed: number): MountainData {
     const ny = normAttr.getY(i);
     const nVal = noiseDetail.noise(x * 0.04, z * 0.04) * 0.5 + 0.5;
 
-    if (y > 130) {
-      tmpColor.lerpColors(cSnowBlue, cGlacier, clamp((y - 128) / 38 + nVal * 0.25, 0, 1));
-    } else if (y > 88) {
-      const snowMix = smoothstep(90, 132, y + (nVal - 0.5) * 16);
+    // Crevice AO: compare vertex height against surrounding ring average
+    const avgAround =
+      (sampleHeight(x - 6, z) +
+        sampleHeight(x + 6, z) +
+        sampleHeight(x, z - 6) +
+        sampleHeight(x, z + 6)) *
+      0.25;
+    const concavity = clamp((avgAround - y) / 4.5, -0.4, 1.0);
+    const ao = clamp(1.0 - Math.max(0, concavity) * 0.28, 0.72, 1.0);
+
+    // Base alpine biome by elevation
+    if (y > 128) {
+      tmpColor.lerpColors(cSnowShadow, cGlacier, clamp((y - 126) / 40 + nVal * 0.2, 0, 1));
+    } else if (y > 86) {
+      const snowMix = smoothstep(88, 130, y + (nVal - 0.5) * 16);
       tmpColor.lerpColors(cTundra, cGlacier, snowMix);
-    } else if (y > 38) {
-      const midMix = smoothstep(38, 88, y + (nVal - 0.5) * 12);
+    } else if (y > 36) {
+      const midMix = smoothstep(36, 86, y + (nVal - 0.5) * 12);
       tmpColor.lerpColors(cAlpinePine, cTundra, midMix * 0.72);
     } else {
-      const lowMix = smoothstep(4, 40, y + (nVal - 0.5) * 8);
+      const lowMix = smoothstep(4, 38, y + (nVal - 0.5) * 8);
       tmpColor.lerpColors(cValleyGrass, cAlpinePine, lowMix);
     }
 
-    // Highlight carved downward trails clearly so players can pick routes from the summit
-    const tMask = sampleTrailMask(x, z);
-    if (tMask > 0.06) {
-      trailCol.lerpColors(cTrailClay, cTrailSnow, smoothstep(72, 125, y));
-      tmpColor.lerp(trailCol, tMask * 0.65);
+    // Hydraulic Erosion Flow-Map shading (natural packed snow couloirs & rocky washes!)
+    const flow = sampleTrailMask(x, z);
+    if (flow > 0.08) {
+      flowCol.lerpColors(cFlowGravel, cFlowSnow, smoothstep(68, 120, y));
+      tmpColor.lerp(flowCol, flow * 0.62);
     }
 
-    // Steep tectonic cliff faces turn into dark sculpted granite
-    const cliffFactor = 1 - smoothstep(0.62, 0.84, ny);
+    // Steep eroded cliff walls turn into stratified granite
+    const cliffFactor = 1 - smoothstep(0.62, 0.85, ny);
     if (cliffFactor > 0.01) {
-      const rockCol = tmpColor.clone().lerpColors(cGraniteDark, cGraniteLight, nVal);
-      tmpColor.lerp(rockCol, cliffFactor * 0.92);
+      const strataBand = Math.sin(y * 0.45 + nVal * 2.5) * 0.5 + 0.5;
+      const rockCol = tmpColor.clone().lerpColors(cGraniteDark, cGraniteLight, strataBand * 0.7 + nVal * 0.3);
+      tmpColor.lerp(rockCol, cliffFactor * 0.93);
     }
+
+    // Apply crevice ambient occlusion
+    tmpColor.multiplyScalar(ao);
 
     // NASCAR-style yellow warning apron + crisp checkered finish ring at FINISH_RADIUS
     const distFromFinish = Math.abs(r - FINISH_RADIUS);
@@ -380,21 +501,24 @@ export function generateMountain(seed: number): MountainData {
 
   geom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
+  const bumpTex = createTerrainDetailBumpTexture(seed);
   const terrainMat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    roughness: 0.88,
-    metalness: 0.04,
+    bumpMap: bumpTex,
+    bumpScale: 1.45,
+    roughness: 0.84,
+    metalness: 0.05,
   });
-  disposables.push(terrainMat);
+  disposables.push(bumpTex, terrainMat);
 
   const terrainMesh = new THREE.Mesh(geom, terrainMat);
   terrainMesh.receiveShadow = true;
   terrainMesh.castShadow = true;
   group.add(terrainMesh);
 
-  // --- Place Scenic Pine Groves (Well-spaced for wide open racing lanes!) ---
+  // --- Place Scenic Pine Groves (Avoids High-Flow Eroded Couloirs!) ---
   const trees: TreeInstanceData[] = [];
-  const targetTrees = 280;
+  const targetTrees = 260;
   let attempts = 0;
   while (trees.length < targetTrees && attempts < 4800) {
     attempts++;
@@ -405,27 +529,27 @@ export function generateMountain(seed: number): MountainData {
     const x = Math.sin(angle) * radius;
     const z = Math.cos(angle) * radius;
 
-    // Keep carved downward trails open for fast racing lines
-    if (sampleTrailMask(x, z) > 0.24) continue;
+    // Keep naturally eroded water couloirs clear as open downhill racing paths
+    if (sampleTrailMask(x, z) > 0.25) continue;
 
     const y = sampleHeight(x, z);
-    if (y < 6 || y > 132) continue;
+    if (y < 6 || y > 130) continue;
 
     const n = sampleNormal(x, z);
-    if (n.y < 0.76) continue;
+    if (n.y < 0.77) continue;
 
     let tooClose = false;
     for (let i = 0; i < trees.length; i++) {
       const dx = trees[i].x - x;
       const dz = trees[i].z - z;
-      if (dx * dx + dz * dz < 64) {
+      if (dx * dx + dz * dz < 68) {
         tooClose = true;
         break;
       }
     }
     if (tooClose) continue;
 
-    const scale = rng.range(1.2, 2.2);
+    const scale = rng.range(1.2, 2.25);
     trees.push({
       x,
       y: y - 0.45,
@@ -434,7 +558,7 @@ export function generateMountain(seed: number): MountainData {
       rotationY: rng.range(0, Math.PI * 2),
       trunkRadius: 0.48 * scale,
       trunkHeight: 3.1 * scale,
-      snowy: y > 96,
+      snowy: y > 94,
     });
   }
 
@@ -506,19 +630,19 @@ export function generateMountain(seed: number): MountainData {
     }
   }
 
-  // --- Place Granite Boulders Along Ridges ---
+  // --- Place Granite Boulders Along Eroded Ridges ---
   const rocks: RockInstanceData[] = [];
-  const targetRocks = 145;
+  const targetRocks = 135;
   let rockAttempts = 0;
   while (rocks.length < targetRocks && rockAttempts < 2800) {
     rockAttempts++;
     const angle = rng.range(0, Math.PI * 2);
-    const radius = Math.sqrt(rng.next()) * (FINISH_RADIUS - 24);
-    if (radius < 34) continue;
+    const radius = Math.sqrt(rng.next()) * (FINISH_RADIUS - 28);
+    if (radius < 38) continue;
 
     const x = Math.sin(angle) * radius;
     const z = Math.cos(angle) * radius;
-    if (sampleTrailMask(x, z) > 0.45) continue;
+    if (sampleTrailMask(x, z) > 0.4) continue;
 
     const y = sampleHeight(x, z);
     if (y < 5) continue;
@@ -572,7 +696,34 @@ export function generateMountain(seed: number): MountainData {
     group.add(rockIM);
   }
 
-  // --- Summit Starting Grid Pads (4 pads in a ring at the colossal peak) ---
+  // --- Soft Alpine Cloud Band Floating Around the Mountain Flanks ---
+  const cloudGeom = new THREE.DodecahedronGeometry(1, 1);
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: '#ffffff',
+    roughness: 1.0,
+    transparent: true,
+    opacity: 0.52,
+    depthWrite: false,
+  });
+  disposables.push(cloudGeom, cloudMat);
+
+  const cloudCount = 34;
+  const cloudIM = new THREE.InstancedMesh(cloudGeom, cloudMat, cloudCount);
+  const cDummy = new THREE.Object3D();
+  for (let i = 0; i < cloudCount; i++) {
+    const a = (i / cloudCount) * Math.PI * 2 + rng.range(-0.15, 0.15);
+    const cr = rng.range(260, 480);
+    const cy = rng.range(92, 138);
+    cDummy.position.set(Math.sin(a) * cr, cy, Math.cos(a) * cr);
+    cDummy.rotation.set(0, rng.range(0, Math.PI), 0);
+    cDummy.scale.set(rng.range(36, 72), rng.range(8, 15), rng.range(28, 56));
+    cDummy.updateMatrix();
+    cloudIM.setMatrixAt(i, cDummy.matrix);
+  }
+  cloudIM.instanceMatrix.needsUpdate = true;
+  group.add(cloudIM);
+
+  // --- Summit Starting Grid Pads ---
   const startPositions: THREE.Vector3[] = [];
   const padGeom = new THREE.CylinderGeometry(1.65, 1.85, 0.4, 16);
   const padMat = new THREE.MeshStandardMaterial({
@@ -670,7 +821,7 @@ export function generateMountain(seed: number): MountainData {
     group.add(archGroup);
   }
 
-  // --- Distant Colossal Mountain Horizon Ring ---
+  // --- Distant Foothills Ring (Strictly Below Peak Height) ---
   const distantGroup = new THREE.Group();
   const peakGeom = new THREE.ConeGeometry(1, 1, 5);
   const peakMat = new THREE.MeshStandardMaterial({
@@ -693,7 +844,6 @@ export function generateMountain(seed: number): MountainData {
     const dist = rng.range(860, 1080);
     const px = Math.cos(angle) * dist;
     const pz = Math.sin(angle) * dist;
-    // Keep distant foothills lower than the main peak so your summit is the highest point in the world
     const h = rng.range(115, 165);
     const r = rng.range(180, 310);
 
