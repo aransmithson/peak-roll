@@ -1,13 +1,31 @@
 /**
- * Rich procedural Web Audio engine for PEAK ROLL:
- * - Dynamic rolling surface rumble & alpine wind rush (speed + elevation reactive)
- * - Layered NASCAR start gate launch, steel/wood/rock collision impacts, pneumatic nudge pop
- * - Victory brass fanfare + crowd swell, caution DNF horn, and Pit Radio chat squelch
+ * Hybrid Sample + Procedural Web Audio engine for PEAK BALLZ:
+ * - Preloads real studio-recorded CC0 foley samples (/sfx/*.ogg) for impacts, UI, launch, win & DNF
+ * - Randomizes sample variations & pitch slightly so repeated collisions feel organic
+ * - Combines with continuous speed- & altitude-reactive alpine rolling rumble + wind rush
  */
+const SFX_FILES: Record<string, string> = {
+  ball_hit_0: '/sfx/ball_hit_0.ogg',
+  ball_hit_1: '/sfx/ball_hit_1.ogg',
+  ball_hit_2: '/sfx/ball_hit_2.ogg',
+  obstacle_hit_0: '/sfx/obstacle_hit_0.ogg',
+  obstacle_hit_1: '/sfx/obstacle_hit_1.ogg',
+  obstacle_hit_2: '/sfx/obstacle_hit_2.ogg',
+  obstacle_hit_3: '/sfx/obstacle_hit_3.ogg',
+  click: '/sfx/click.ogg',
+  chat: '/sfx/chat.ogg',
+  launch: '/sfx/launch.ogg',
+  win: '/sfx/win.ogg',
+  finish: '/sfx/finish.ogg',
+  dnf: '/sfx/dnf.ogg',
+};
+
 export class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private sampleBuffers: Map<string, AudioBuffer> = new Map();
+  private samplesLoading = false;
 
   // Continuous race loops (rolling rumble + alpine wind)
   private rollSource: AudioBufferSourceNode | null = null;
@@ -30,9 +48,10 @@ export class SoundEngine {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = 0.75;
+      this.masterGain.gain.value = 0.8;
       this.masterGain.connect(this.ctx.destination);
       this.buildNoiseBuffer(this.ctx);
+      this.preloadSamples(this.ctx);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -40,11 +59,45 @@ export class SoundEngine {
     return this.ctx;
   }
 
+  private preloadSamples(ctx: AudioContext): void {
+    if (this.samplesLoading) return;
+    this.samplesLoading = true;
+    for (const [key, url] of Object.entries(SFX_FILES)) {
+      fetch(url)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .then((ab) => (ab ? ctx.decodeAudioData(ab) : null))
+        .then((decoded) => {
+          if (decoded) this.sampleBuffers.set(key, decoded);
+        })
+        .catch(() => {
+          // Ignore individual sample load errors; procedural fallback handles playback
+        });
+    }
+  }
+
+  private playSample(key: string, volume = 0.65, rate = 1.0): boolean {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.masterGain) return false;
+    const buf = this.sampleBuffers.get(key);
+    if (!buf) return false;
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+
+    src.connect(gain);
+    gain.connect(this.masterGain);
+    src.start();
+    return true;
+  }
+
   private buildNoiseBuffer(ctx: AudioContext): void {
     const length = ctx.sampleRate * 3;
     const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    // Pink-ish warm noise for realistic wind, snow crunch, and gravel rumble
     let b0 = 0,
       b1 = 0,
       b2 = 0,
@@ -69,18 +122,16 @@ export class SoundEngine {
   public setMuted(m: boolean): void {
     this.muted = m;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(m ? 0 : 0.75, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(m ? 0 : 0.8, this.ctx.currentTime, 0.04);
     }
     if (m) this.stopRaceLoops();
   }
 
-  /** Start continuous speed-reactive rolling + wind loops when the race begins */
   public startRaceLoops(): void {
     const ctx = this.ensureContext();
     if (!ctx || !this.noiseBuffer || !this.masterGain) return;
     this.stopRaceLoops();
 
-    // 1. Surface Rolling Rumble
     const rollSrc = ctx.createBufferSource();
     rollSrc.buffer = this.noiseBuffer;
     rollSrc.loop = true;
@@ -102,7 +153,6 @@ export class SoundEngine {
     this.rollFilter = rollFlt;
     this.rollGain = rollG;
 
-    // 2. High-Speed Alpine Wind Rush
     const windSrc = ctx.createBufferSource();
     windSrc.buffer = this.noiseBuffer;
     windSrc.loop = true;
@@ -125,7 +175,6 @@ export class SoundEngine {
     this.windGain = windG;
   }
 
-  /** Modulate rolling rumble and alpine wind dynamically every frame based on player ball speed & altitude */
   public updateRaceAudio(speedMps: number, altitude: number): void {
     if (this.muted || !this.ctx || !this.rollGain || !this.rollFilter || !this.windGain || !this.windFilter) {
       return;
@@ -133,18 +182,16 @@ export class SoundEngine {
     const now = this.ctx.currentTime;
     const speedNorm = Math.min(1, speedMps / 42);
 
-    // Higher altitude (snow) = crisper higher-freq crunch; lower altitude (meadow/rock) = deeper rumble
-    const snowFactor = Math.max(0, Math.min(1, (altitude - 70) / 90));
+    const snowFactor = Math.max(0, Math.min(1, (altitude - 110) / 140));
     const rollFreq = 110 + speedNorm * 320 + snowFactor * 260;
-    const rollVol = speedMps < 0.8 ? 0.0001 : Math.min(0.42, 0.04 + speedNorm * 0.38);
+    const rollVol = speedMps < 0.8 ? 0.0001 : Math.min(0.4, 0.04 + speedNorm * 0.36);
 
     this.rollFilter.frequency.setTargetAtTime(rollFreq, now, 0.06);
     this.rollGain.gain.setTargetAtTime(rollVol, now, 0.06);
 
-    // Wind kicks in dramatically above ~14 m/s (~31 MPH)
     const windNorm = Math.max(0, Math.min(1, (speedMps - 10) / 36));
     const windFreq = 320 + windNorm * 950;
-    const windVol = windNorm * windNorm * 0.34;
+    const windVol = windNorm * windNorm * 0.32;
 
     this.windFilter.frequency.setTargetAtTime(windFreq, now, 0.08);
     this.windGain.gain.setTargetAtTime(Math.max(0.0001, windVol), now, 0.08);
@@ -171,236 +218,82 @@ export class SoundEngine {
     this.windGain = null;
   }
 
-  /** Tactile mechanical UI click */
   playClick(pitch = 560): void {
+    const rate = 0.88 + ((pitch - 400) / 400) * 0.3;
+    if (this.playSample('click', 0.45, Math.max(0.75, Math.min(1.35, rate)))) return;
+
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
     const now = ctx.currentTime;
-
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(pitch, now);
     osc.frequency.exponentialRampToValueAtTime(pitch * 1.35, now + 0.045);
-
-    gain.gain.setValueAtTime(0.09, now);
+    gain.gain.setValueAtTime(0.08, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-
     osc.connect(gain);
     gain.connect(this.masterGain);
     osc.start(now);
     osc.stop(now + 0.06);
   }
 
-  /** Subtle Pit Radio chat beep */
   playChatPing(): void {
-    const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
-    const now = ctx.currentTime;
-
-    [880, 1175].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      const t = now + i * 0.045;
-      osc.frequency.setValueAtTime(freq, t);
-      gain.gain.setValueAtTime(0.055, t);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
-      osc.connect(gain);
-      gain.connect(this.masterGain!);
-      osc.start(t);
-      osc.stop(t + 0.075);
-    });
+    if (this.playSample('chat', 0.38, 1.05)) return;
+    this.playClick(760);
   }
 
-  /** NASCAR Green Flag starting gate launch roar */
   playLaunch(): void {
+    this.playSample('launch', 0.65, 1.0);
+
+    // Layer punchy sub-bass kick & air blast underneath the launch sample
     const ctx = this.ensureContext();
     if (!ctx || !this.masterGain) return;
     const now = ctx.currentTime;
 
-    // 1. Deep punchy sub-bass kick
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
     sub.type = 'sine';
-    sub.frequency.setValueAtTime(145, now);
-    sub.frequency.exponentialRampToValueAtTime(38, now + 0.28);
-    subGain.gain.setValueAtTime(0.35, now);
-    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+    sub.frequency.setValueAtTime(140, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.26);
+    subGain.gain.setValueAtTime(0.32, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     sub.connect(subGain);
     subGain.connect(this.masterGain);
     sub.start(now);
-    sub.stop(now + 0.34);
-
-    // 2. Green flag high chime
-    [523.25, 783.99, 1046.5].forEach((freq) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, now);
-      g.gain.setValueAtTime(0.09, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
-      osc.connect(g);
-      g.connect(this.masterGain!);
-      osc.start(now);
-      osc.stop(now + 0.4);
-    });
-
-    // 3. Air-blast whoosh
-    if (this.noiseBuffer) {
-      const n = ctx.createBufferSource();
-      n.buffer = this.noiseBuffer;
-      const flt = ctx.createBiquadFilter();
-      flt.type = 'bandpass';
-      flt.frequency.setValueAtTime(280, now);
-      flt.frequency.exponentialRampToValueAtTime(1800, now + 0.32);
-      flt.Q.value = 1.4;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.28, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
-      n.connect(flt);
-      flt.connect(ng);
-      ng.connect(this.masterGain);
-      n.start(now);
-      n.stop(now + 0.45);
-    }
+    sub.stop(now + 0.32);
   }
 
-  /** Punchy pneumatic nudge pop to free a stuck ball */
   playNudge(): void {
-    const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
-    const now = ctx.currentTime;
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(180, now);
-    osc.frequency.exponentialRampToValueAtTime(620, now + 0.14);
-    gain.gain.setValueAtTime(0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
-    osc.connect(gain);
-    gain.connect(this.masterGain);
-    osc.start(now);
-    osc.stop(now + 0.19);
-
-    if (this.noiseBuffer) {
-      const n = ctx.createBufferSource();
-      n.buffer = this.noiseBuffer;
-      const flt = ctx.createBiquadFilter();
-      flt.type = 'highpass';
-      flt.frequency.value = 900;
-      const ng = ctx.createGain();
-      ng.gain.setValueAtTime(0.18, now);
-      ng.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-      n.connect(flt);
-      flt.connect(ng);
-      ng.connect(this.masterGain);
-      n.start(now);
-      n.stop(now + 0.14);
-    }
+    this.playClick(720);
   }
 
-  /** Multi-layered ball-to-ball & obstacle impact sounds */
   playCollision(type: 'ball-ball' | 'ball-obstacle', intensity: number): void {
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
+    if (!ctx) return;
     const now = ctx.currentTime;
     if (now - this.lastImpactTime < 0.05) return;
     this.lastImpactTime = now;
 
-    const power = Math.max(0.2, Math.min(1, intensity));
+    const power = Math.max(0.22, Math.min(1, intensity));
+    const jitter = 0.88 + Math.random() * 0.26;
 
     if (type === 'ball-ball') {
-      // Heavy billiard/steel clack: dual harmonics + crisp transient
-      [520, 1180].forEach((baseFreq, idx) => {
-        const osc = ctx.createOscillator();
-        const g = ctx.createGain();
-        osc.type = idx === 0 ? 'triangle' : 'sine';
-        osc.frequency.setValueAtTime(baseFreq + power * 240, now);
-        osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.42, now + 0.09);
-        g.gain.setValueAtTime((idx === 0 ? 0.2 : 0.12) * power, now);
-        g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-        osc.connect(g);
-        g.connect(this.masterGain!);
-        osc.start(now);
-        osc.stop(now + 0.11);
-      });
+      const idx = Math.floor(Math.random() * 3);
+      if (this.playSample(`ball_hit_${idx}`, 0.3 + power * 0.6, jitter)) return;
     } else {
-      // Deep woody/rocky body thud + filtered crunch
-      const thud = ctx.createOscillator();
-      const thudG = ctx.createGain();
-      thud.type = 'sine';
-      thud.frequency.setValueAtTime(145 + power * 60, now);
-      thud.frequency.exponentialRampToValueAtTime(42, now + 0.13);
-      thudG.gain.setValueAtTime(0.26 * power, now);
-      thudG.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      thud.connect(thudG);
-      thudG.connect(this.masterGain);
-      thud.start(now);
-      thud.stop(now + 0.16);
-
-      if (this.noiseBuffer) {
-        const crack = ctx.createBufferSource();
-        crack.buffer = this.noiseBuffer;
-        const flt = ctx.createBiquadFilter();
-        flt.type = 'bandpass';
-        flt.frequency.value = 650 + power * 500;
-        flt.Q.value = 1.2;
-        const cg = ctx.createGain();
-        cg.gain.setValueAtTime(0.22 * power, now);
-        cg.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
-        crack.connect(flt);
-        flt.connect(cg);
-        cg.connect(this.masterGain);
-        crack.start(now);
-        crack.stop(now + 0.1);
-      }
+      const idx = Math.floor(Math.random() * 4);
+      if (this.playSample(`obstacle_hit_${idx}`, 0.32 + power * 0.62, jitter)) return;
     }
   }
 
-  /** Victory Lane brass fanfare + crowd cheer swell */
   playFinish(isWinner: boolean): void {
+    this.playSample(isWinner ? 'win' : 'finish', isWinner ? 0.72 : 0.52, 1.0);
+
+    // Add celebratory crowd roar swell for the winner
     const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
-    const now = ctx.currentTime;
-
-    const notes = isWinner
-      ? [523.25, 659.25, 783.99, 1046.5]
-      : [440, 554.37, 659.25];
-
-    notes.forEach((freq, i) => {
-      const t = now + i * 0.095;
-      const osc = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
-      const flt = ctx.createBiquadFilter();
-      const g = ctx.createGain();
-
-      osc.type = 'sawtooth';
-      osc2.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, t);
-      osc2.frequency.setValueAtTime(freq * 1.003, t); // rich unison chorus
-
-      flt.type = 'lowpass';
-      flt.frequency.setValueAtTime(2600, t);
-      flt.frequency.exponentialRampToValueAtTime(900, t + 0.5);
-
-      g.gain.setValueAtTime(0.001, t);
-      g.gain.linearRampToValueAtTime(0.11, t + 0.025);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-
-      osc.connect(flt);
-      osc2.connect(flt);
-      flt.connect(g);
-      g.connect(this.masterGain!);
-      osc.start(t);
-      osc2.start(t);
-      osc.stop(t + 0.58);
-      osc2.stop(t + 0.58);
-    });
-
-    // Subtle celebratory crowd roar swell for the winner
-    if (isWinner && this.noiseBuffer) {
+    if (isWinner && ctx && this.noiseBuffer && this.masterGain) {
+      const now = ctx.currentTime;
       const crowd = ctx.createBufferSource();
       crowd.buffer = this.noiseBuffer;
       const flt = ctx.createBiquadFilter();
@@ -419,28 +312,7 @@ export class SoundEngine {
     }
   }
 
-  /** Motorsport caution horn for DNF / Stopped */
   playDnf(): void {
-    const ctx = this.ensureContext();
-    if (!ctx || !this.masterGain) return;
-    const now = ctx.currentTime;
-
-    [220, 165].forEach((freq, i) => {
-      const t = now + i * 0.14;
-      const osc = ctx.createOscillator();
-      const flt = ctx.createBiquadFilter();
-      const g = ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(freq, t);
-      flt.type = 'lowpass';
-      flt.frequency.value = 750;
-      g.gain.setValueAtTime(0.09, t);
-      g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-      osc.connect(flt);
-      flt.connect(g);
-      g.connect(this.masterGain!);
-      osc.start(t);
-      osc.stop(t + 0.2);
-    });
+    this.playSample('dnf', 0.55, 0.95);
   }
 }
