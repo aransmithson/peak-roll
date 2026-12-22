@@ -627,14 +627,29 @@ export class BallRaceGame {
       mesh.receiveShadow = true;
 
       const startPos = this.mountain.startPositions[idx];
-      mesh.position.set(startPos.x, startPos.y + radius + 0.25, startPos.z);
-      this.scene.add(mesh);
-      this.ballMeshes.push(mesh);
+      if (this.phase === 'lobby') {
+        // Fan out balls neatly on the platform during lobby customization so all 4 are visible
+        const a = (idx / 4) * Math.PI * 2 + Math.PI / 4;
+        const bx = Math.sin(a) * 5.2;
+        const bz = Math.cos(a) * 5.2;
+        mesh.position.set(bx, startPos.y + radius + 0.25, bz);
+        this.scene.add(mesh);
+        this.ballMeshes.push(mesh);
 
-      const label = this.createLabelSprite(p.name, p.config.color);
-      label.position.set(startPos.x, startPos.y + radius + 2.4, startPos.z);
-      this.scene.add(label);
-      this.ballLabels.push(label);
+        const label = this.createLabelSprite(p.name, p.config.color);
+        label.position.set(bx, startPos.y + radius + 2.4, bz);
+        this.scene.add(label);
+        this.ballLabels.push(label);
+      } else {
+        mesh.position.set(startPos.x, startPos.y + radius + 0.25, startPos.z);
+        this.scene.add(mesh);
+        this.ballMeshes.push(mesh);
+
+        const label = this.createLabelSprite(p.name, p.config.color);
+        label.position.set(startPos.x, startPos.y + radius + 2.4, startPos.z);
+        this.scene.add(label);
+        this.ballLabels.push(label);
+      }
     });
   }
 
@@ -660,6 +675,8 @@ export class BallRaceGame {
         emissive: p.config.color,
         emissiveIntensity: 0.45,
         roughness: 0.3,
+        transparent: true,
+        opacity: 0.95,
       });
 
       arrowGroup.add(new THREE.Mesh(shaftGeom, mat));
@@ -677,6 +694,9 @@ export class BallRaceGame {
   }
 
   public updateAimArrowTransforms(): void {
+    const focusIdx =
+      this.mode === 'multi' ? this.mp.mySlotId : this.activeAimPlayerIndex;
+
     this.players.forEach((p, idx) => {
       const arrow = this.aimArrows[idx];
       if (!arrow) return;
@@ -684,13 +704,18 @@ export class BallRaceGame {
       const rad = (p.launchAngle * Math.PI) / 180;
       arrow.rotation.set(0.18, rad, 0);
 
-      const scale = p.launched ? 1.05 : idx === this.activeAimPlayerIndex ? 1.18 : 0.92;
+      const isFocused = idx === focusIdx;
+      const scale = isFocused ? 1.18 : 0.86;
       arrow.scale.setScalar(scale);
       arrow.children.forEach((child) => {
         const m = (child as THREE.Mesh).material as THREE.MeshStandardMaterial;
         m.color.set(p.config.color);
-        m.emissive.set(p.launched ? '#22c55e' : p.config.color);
-        m.emissiveIntensity = p.launched ? 0.75 : idx === this.activeAimPlayerIndex ? 0.65 : 0.25;
+        m.emissive.set(isFocused && p.launched ? '#22c55e' : p.config.color);
+        m.emissiveIntensity = isFocused ? 0.68 : 0.14;
+        m.transparent = true;
+        // Fade other players' direction arrows so your own aim arrow stands out cleanly
+        m.opacity = isFocused ? 0.96 : 0.22;
+        m.depthWrite = isFocused;
       });
     });
   }

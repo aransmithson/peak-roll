@@ -897,9 +897,9 @@ export function generateMountain(seed: number): MountainData {
   group.add(platformGroup);
   disposables.push(deckTex, deckGeom, deckSideMat, deckTopMat, rimGeom, rimMat, legMat, coreGeom, legGeom);
 
-  // --- Summit Starting Grid Pads (sitting on top of the elevated platform) ---
+  // --- Summit Center Starting Spot (all 4 balls start on the exact same center spot!) ---
   const startPositions: THREE.Vector3[] = [];
-  const padGeom = new THREE.CylinderGeometry(1.65, 1.85, 0.28, 16);
+  const padGeom = new THREE.CylinderGeometry(2.2, 2.5, 0.26, 24);
   const padMat = new THREE.MeshStandardMaterial({
     color: '#0f172a',
     roughness: 0.35,
@@ -907,18 +907,14 @@ export function generateMountain(seed: number): MountainData {
   });
   disposables.push(padGeom, padMat);
 
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const sx = Math.sin(a) * START_RADIUS;
-    const sz = Math.cos(a) * START_RADIUS;
-    const sy = PLATFORM_TOP_Y;
-    startPositions.push(new THREE.Vector3(sx, sy, sz));
+  const centerPad = new THREE.Mesh(padGeom, padMat);
+  centerPad.position.set(0, PLATFORM_TOP_Y + 0.08, 0);
+  centerPad.receiveShadow = true;
+  centerPad.castShadow = true;
+  group.add(centerPad);
 
-    const pad = new THREE.Mesh(padGeom, padMat);
-    pad.position.set(sx, sy + 0.1, sz);
-    pad.receiveShadow = true;
-    pad.castShadow = true;
-    group.add(pad);
+  for (let i = 0; i < 4; i++) {
+    startPositions.push(new THREE.Vector3(0, PLATFORM_TOP_Y, 0));
   }
 
   // --- 360° NASCAR Checkered Finish Ring & 18 Gantry Arches ---

@@ -14,12 +14,24 @@ export interface CollisionEventInfo {
   intensity: number;
 }
 
+// Rapier 16-bit collision group masks:
+// Balls on the launch pad only collide with the world (never each other) until they leave the pad!
+const GROUP_WORLD = 0x0001;
+const GROUP_BALL_ON_PAD = 0x0002;
+const GROUP_BALL_RACING = 0x0004;
+
+const CG_WORLD = (GROUP_WORLD << 16) | 0xffff;
+const CG_BALL_ON_PAD = (GROUP_BALL_ON_PAD << 16) | GROUP_WORLD;
+const CG_BALL_RACING = (GROUP_BALL_RACING << 16) | (GROUP_WORLD | GROUP_BALL_RACING);
+
 export class PhysicsWorld {
   private rapierReady = false;
   private world: RAPIER.World | null = null;
   private eventQueue: RAPIER.EventQueue | null = null;
 
   private ballBodies: Map<number, RAPIER.RigidBody> = new Map();
+  private ballColliders: Map<number, RAPIER.Collider> = new Map();
+  private ballLeftPad: Set<number> = new Set();
   private ballColliderToPlayer: Map<number, number> = new Map();
   private obstacleColliders: Set<number> = new Set();
 
@@ -37,6 +49,8 @@ export class PhysicsWorld {
     this.world = new RAPIER.World({ x: 0.0, y: -23.0, z: 0.0 });
     this.eventQueue = new RAPIER.EventQueue(true);
     this.ballBodies.clear();
+    this.ballColliders.clear();
+    this.ballLeftPad.clear();
     this.ballColliderToPlayer.clear();
     this.obstacleColliders.clear();
 
@@ -48,7 +62,8 @@ export class PhysicsWorld {
 
     const terrainDesc = RAPIER.ColliderDesc.trimesh(vertices, indices)
       .setFriction(0.58)
-      .setRestitution(0.22);
+      .setRestitution(0.22)
+      .setCollisionGroups(CG_WORLD);
     this.world.createCollider(terrainDesc);
 
     // 1b. Elevated Summit Starting Platform Collider
@@ -58,7 +73,8 @@ export class PhysicsWorld {
     )
       .setTranslation(0, PLATFORM_TOP_Y - PLATFORM_THICKNESS * 0.5, 0)
       .setFriction(0.45)
-      .setRestitution(0.2);
+      .setRestitution(0.2)
+      .setCollisionGroups(CG_WORLD);
     this.world.createCollider(platformDesc);
 
     // 2. Tree Trunk Colliders (Cylinders)
@@ -66,7 +82,8 @@ export class PhysicsWorld {
       const colDesc = RAPIER.ColliderDesc.cylinder(tr.trunkHeight * 0.5, tr.trunkRadius)
         .setTranslation(tr.x, tr.y + tr.trunkHeight * 0.5, tr.z)
         .setFriction(0.35)
-        .setRestitution(0.68);
+        .setRestitution(0.68)
+        .setCollisionGroups(CG_WORLD);
       const col = this.world.createCollider(colDesc);
       this.obstacleColliders.add(col.handle);
     }
@@ -77,7 +94,8 @@ export class PhysicsWorld {
       const colDesc = RAPIER.ColliderDesc.ball(r.radius * avgScale * 0.86)
         .setTranslation(r.x, r.y, r.z)
         .setFriction(0.45)
-        .setRestitution(0.52);
+        .setRestitution(0.52)
+        .setCollisionGroups(CG_WORLD);
       const col = this.world.createCollider(colDesc);
       this.obstacleColliders.add(col.handle);
     }
@@ -92,6 +110,8 @@ export class PhysicsWorld {
       this.world.removeRigidBody(body);
     }
     this.ballBodies.clear();
+    this.ballColliders.clear();
+    this.ballLeftPad.clear();
     this.ballColliderToPlayer.clear();
 
     players.forEach((p, idx) => {
@@ -114,15 +134,18 @@ export class PhysicsWorld {
 
       const body = this.world!.createRigidBody(rbDesc);
 
+      // Start with CG_BALL_ON_PAD so balls cannot collide with each other until leaving the pad
       const colDesc = RAPIER.ColliderDesc.ball(radius)
         .setMass(mass)
         .setFriction(0.65)
         .setRestitution(restitution)
+        .setCollisionGroups(CG_BALL_ON_PAD)
         .setActiveEvents(RAPIER.ActiveEvents.COLLISION_EVENTS);
 
       const collider = this.world!.createCollider(colDesc, body);
 
       this.ballBodies.set(p.id, body);
+      this.ballColliders.set(p.id, collider);
       this.ballColliderToPlayer.set(collider.handle, p.id);
 
       // Compute 360-degree launch velocity from player's chosen compass angle
@@ -155,6 +178,20 @@ export class PhysicsWorld {
 
   step(dt: number): CollisionEventInfo[] {
     if (!this.world || !this.eventQueue) return [];
+
+    // Enable ball-to-ball collisions for each ball once it has left the elevated launch pad
+    for (const [playerId, body] of this.ballBodies.entries()) {
+      if (this.ballLeftPad.has(playerId)) continue;
+      const t = body.translation();
+      const radialDist = Math.hypot(t.x, t.z);
+      if (radialDist > PLATFORM_RADIUS + 1.5 || t.y < PLATFORM_TOP_Y - 1.5) {
+        const col = this.ballColliders.get(playerId);
+        if (col) {
+          col.setCollisionGroups(CG_BALL_RACING);
+        }
+        this.ballLeftPad.add(playerId);
+      }
+    }
 
     this.world.timestep = Math.min(dt, 1 / 30);
     this.world.step(this.eventQueue);
@@ -282,6 +319,8 @@ export class PhysicsWorld {
       this.eventQueue = null;
     }
     this.ballBodies.clear();
+    this.ballColliders.clear();
+    this.ballLeftPad.clear();
     this.ballColliderToPlayer.clear();
     this.obstacleColliders.clear();
   }
