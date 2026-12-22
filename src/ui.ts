@@ -766,6 +766,45 @@ export class GameUI {
     const winner = sorted[0];
     const hasWinner = winner && winner.status === 'finished';
 
+    // Build Alpine Podium (2nd | 1st | 3rd)
+    const podiumOrder = [1, 0, 2];
+    const podiumHtml = podiumOrder
+      .map((rankIdx) => {
+        const p = sorted[rankIdx];
+        if (!p) return '';
+        const isFirst = rankIdx === 0;
+        const stepClass = isFirst ? 'podium-1' : rankIdx === 1 ? 'podium-2' : 'podium-3';
+        const badge =
+          p.status === 'finished'
+            ? isFirst
+              ? '🥇 1ST'
+              : rankIdx === 1
+                ? '🥈 2ND'
+                : '🥉 3RD'
+            : 'DNF';
+        const timeStr =
+          p.status === 'finished'
+            ? formatTime(p.finishTime)
+            : `${p.distanceToFinish}m left`;
+
+        return `
+          <div class="alpine-podium-col ${stepClass} ${p.status === 'dnf' ? 'is-dnf' : ''}">
+            <div class="podium-ball-wrap">
+              ${isFirst && hasWinner ? '<div class="podium-crown">👑</div>' : ''}
+              <div class="podium-ball" style="--ball-col:${p.config.color}">
+                <span>#${p.id + 1}</span>
+              </div>
+            </div>
+            <div class="podium-name">${escapeHtml(p.name)}</div>
+            <div class="podium-time mono">${timeStr}</div>
+            <div class="podium-block">
+              <span class="podium-rank">${badge}</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
     const rowsHtml = sorted
       .map((p, idx) => {
         const mass = ballWeightToMass(p.config.weight).toFixed(1);
@@ -774,13 +813,13 @@ export class GameUI {
         const place =
           p.status === 'finished'
             ? p.finishRank === 1
-              ? '🥇 P1'
+              ? '🥇 1st'
               : p.finishRank === 2
-                ? '🥈 P2'
+                ? '🥈 2nd'
                 : p.finishRank === 3
-                  ? '🥉 P3'
-                  : `P${p.finishRank}`
-            : '⛔ OUT';
+                  ? '🥉 3rd'
+                  : `${p.finishRank}th`
+            : 'DNF';
 
         const timeDisplay =
           p.status === 'finished'
@@ -788,16 +827,16 @@ export class GameUI {
             : `${formatTime(p.dnfTime)} (${p.dnfReason || 'Stopped'})`;
 
         return `
-          <tr class="${idx === 0 && hasWinner ? 'winner-row' : ''}">
+          <tr class="${idx === 0 && hasWinner ? 'alpine-winner-row' : ''} ${p.status === 'dnf' ? 'alpine-dnf-row' : ''}">
             <td class="place-cell">${place}</td>
             <td>
               <div class="table-player">
-                <span class="car-num sm" style="background:${p.config.color}">#${p.id + 1}</span>
+                <span class="color-dot" style="background:${p.config.color}"></span>
                 <strong>${escapeHtml(p.name)}</strong>
               </div>
             </td>
-            <td class="mono">${mass}kg • ${radius}m</td>
-            <td class="mono">${topMph} MPH</td>
+            <td class="mono">${mass}kg · ${radius}m</td>
+            <td class="mono">${topMph} mph</td>
             <td class="mono">${p.distanceToFinish}m</td>
             <td class="mono time-cell">${timeDisplay}</td>
           </tr>
@@ -807,43 +846,48 @@ export class GameUI {
 
     const hostControls = this.game.isHost()
       ? `
-        <button class="btn btn-nascar-yellow" data-action="race-again">🔁 REMATCH (SAME TRACK)</button>
-        <button class="btn btn-secondary" data-action="new-mountain">🏔️ NEW MOUNTAIN</button>
-        <button class="btn btn-ghost" data-action="back-lobby">⚙️ PIT GARAGE</button>
+        <button class="btn btn-alpine-primary" data-action="race-again">🏔️ Race Again (Same Peak)</button>
+        <button class="btn btn-alpine-frost" data-action="new-mountain">❄️ New Mountain</button>
+        <button class="btn btn-alpine-ghost" data-action="back-lobby">← Summit Lobby</button>
       `
-      : `<span class="waiting-host-note">Waiting for Room Host to start next race...</span>
-         <button class="btn btn-ghost" data-action="go-title">← LEAVE ROOM</button>`;
+      : `<span class="waiting-host-note">Waiting for room host to start the next descent...</span>
+         <button class="btn btn-alpine-ghost" data-action="go-title">← Leave Room</button>`;
 
     this.root.innerHTML = `
       ${this.renderTopBar()}
-      <div class="results-backdrop">
-        <div class="results-modal">
-          <div class="checkered-bar"></div>
-          <div class="results-header">
-            <div class="results-kicker">VICTORY LANE • TRACK #${this.game.seed}</div>
+      <div class="alpine-results-backdrop">
+        <div class="alpine-results-modal">
+          <div class="alpine-results-header">
+            <svg viewBox="0 0 120 32" class="alpine-results-svg" aria-hidden="true">
+              <path d="M4 29 L38 9 L56 20 L78 3 L116 29 Z" fill="rgba(186,230,253,0.18)" stroke="#bae6fd" stroke-width="2" stroke-linejoin="round"/>
+              <path d="M68 11 L78 3 L89 11 L82 14 L78 10 L73 14 Z" fill="#f8fafc"/>
+            </svg>
+            <div class="alpine-results-kicker">PEAK #${this.game.seed} • DESCENT COMPLETE</div>
             <h2>
               ${
                 hasWinner
-                  ? `🏆 ${escapeHtml(winner.name)} WINS THE MOUNTAIN!`
-                  : 'CAUTION: ALL BALLS STOPPED!'
+                  ? `${escapeHtml(winner.name)} Conquered the Peak!`
+                  : 'All Balls Stopped Before the Base'
               }
             </h2>
             ${
               hasWinner
-                ? `<p class="results-sub">OFFICIAL TIME: <strong class="mono">${formatTime(winner.finishTime)}</strong></p>`
+                ? `<p class="alpine-results-sub">Winning Time <strong class="mono">${formatTime(winner.finishTime)}</strong></p>`
                 : ''
             }
           </div>
 
-          <table class="results-table">
+          <div class="alpine-podium">${podiumHtml}</div>
+
+          <table class="alpine-results-table">
             <thead>
               <tr>
-                <th>Pos</th>
-                <th>Driver</th>
-                <th>Setup</th>
+                <th>Rank</th>
+                <th>Player</th>
+                <th>Ball Setup</th>
                 <th>Top Speed</th>
-                <th>To Go</th>
-                <th>Official Time</th>
+                <th>Remaining</th>
+                <th>Time</th>
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>

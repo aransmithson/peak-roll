@@ -2066,3 +2066,221 @@ input[type='range'] {
     font-size: 22px;
   }
 }
+
+/* =========================================================
+   ALPINE END SCREEN / SUMMIT PODIUM
+   ========================================================= */
+
+.alpine-results-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(
+    circle at 50% 35%,
+    rgba(14, 34, 58, 0.45),
+    rgba(6, 15, 28, 0.78)
+  );
+  backdrop-filter: blur(8px);
+}
+
+.alpine-results-modal {
+  width: min(760px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background: linear-gradient(
+    165deg,
+    rgba(14, 32, 52, 0.9) 0%,
+    rgba(9, 20, 34, 0.94) 100%
+  );
+  border: 1px solid rgba(186, 230, 253, 0.3);
+  border-top: 3px solid #bae6fd;
+  border-radius: 22px;
+  padding: 26px 28px 24px;
+  box-shadow:
+    0 28px 70px rgba(4, 12, 24, 0.68),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  pointer-events: auto;
+}
+
+.alpine-results-header {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 18px;
+}
+
+.alpine-results-svg {
+  width: 84px;
+  height: 24px;
+  margin-bottom: 2px;
+}
+
+.alpine-results-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #7dd3fc;
+}
+
+.alpine-results-header h2 {
+  font-size: 28px;
+  font-weight: 900;
+  background: linear-gradient(180deg, #ffffff 25%, #bae6fd 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.alpine-results-sub {
+  font-size: 14px;
+  color: #e0f2fe;
+}
+
+.alpine-results-sub strong {
+  color: #7dd3fc;
+}
+
+/* Stepped Alpine Podium */
+.alpine-podium {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: end;
+  gap: 12px;
+  max-width: 520px;
+  margin: 0 auto 22px;
+  padding-top: 12px;
+}
+
+.alpine-podium-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.alpine-podium-col.is-dnf {
+  opacity: 0.55;
+}
+
+.podium-ball-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.podium-crown {
+  font-size: 18px;
+  line-height: 1;
+  margin-bottom: 2px;
+  filter: drop-shadow(0 2px 6px rgba(250, 204, 21, 0.6));
+}
+
+.podium-ball {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0) 40%),
+    var(--ball-col);
+  border: 2px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.45),
+    inset -4px -5px 10px rgba(0, 0, 0, 0.35);
+}
+
+.podium-1 .podium-ball {
+  width: 54px;
+  height: 54px;
+  font-size: 15px;
+  border-color: #fde047;
+}
+
+.podium-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #f8fafc;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.podium-time {
+  font-size: 11px;
+  color: #bae6fd;
+}
+
+.podium-block {
+  width: 100%;
+  border-radius: 10px 10px 4px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #e0f2fe;
+  background: linear-gradient(180deg, rgba(125, 211, 252, 0.25), rgba(15, 38, 62, 0.72));
+  border: 1px solid rgba(186, 230, 253, 0.28);
+  border-bottom: none;
+}
+
+.podium-1 .podium-block {
+  height: 68px;
+  background: linear-gradient(180deg, rgba(224, 242, 254, 0.35), rgba(30, 64, 96, 0.85));
+  border-color: rgba(224, 242, 254, 0.55);
+  color: #ffffff;
+}
+
+.podium-2 .podium-block {
+  height: 48px;
+}
+
+.podium-3 .podium-block {
+  height: 36px;
+}
+
+/* Alpine Results Table */
+.alpine-results-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 22px;
+  font-size: 13px;
+}
+
+.alpine-results-table th {
+  text-align: left;
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: #93c5fd;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(186, 230, 253, 0.2);
+}
+
+.alpine-results-table td {
+  padding: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+}
+
+.alpine-results-table tr.alpine-winner-row {
+  background: rgba(125, 211, 252, 0.14);
+}
+
+.alpine-results-table tr.alpine-dnf-row {
+  opacity: 0.62;
+}
