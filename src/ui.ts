@@ -144,7 +144,7 @@ export class GameUI {
       <header class="top-bar">
         <div class="brand nascar-slant">
           <span class="brand-stripes"></span>
-          <span class="brand-badge">PEAK ROLL CUP</span>
+          <span class="brand-badge">PEAK BALLZ</span>
           <span class="seed-pill">TRACK #${this.game.seed}</span>
           ${roomBadge}
         </div>
@@ -165,63 +165,65 @@ export class GameUI {
       : '';
 
     this.root.innerHTML = `
-      <div class="title-screen">
-        <div class="title-topbar">
-          <div class="brand nascar-slant">
-            <span class="brand-stripes"></span>
-            <span class="brand-badge">PEAK ROLL CUP SERIES</span>
-            <span class="seed-pill">2.2KM ALPINE MASSIF</span>
-          </div>
-          <button class="btn btn-ghost" data-action="toggle-mute">
-            ${this.game.sound.muted ? '🔇 MUTED' : '🔊 AUDIO'}
+      <div class="alpine-title-screen">
+        <div class="alpine-topbar">
+          <div class="alpine-elevation-pill">⛰️ SUMMIT ELEVATION 300M</div>
+          <button class="btn btn-alpine-ghost" data-action="toggle-mute">
+            ${this.game.sound.muted ? '🔇 Muted' : '🔊 Audio'}
           </button>
         </div>
 
-        <div class="title-hero-wrap">
-          <div class="title-card">
-            <div class="checkered-bar"></div>
+        <div class="alpine-hero-wrap">
+          <div class="alpine-card">
+            <div class="alpine-crest">
+              <svg viewBox="0 0 120 38" class="alpine-peak-svg" aria-hidden="true">
+                <path d="M4 34 L38 10 L56 23 L78 4 L116 34 Z" fill="rgba(224,242,254,0.22)" stroke="#e0f2fe" stroke-width="2.5" stroke-linejoin="round"/>
+                <path d="M68 12 L78 4 L89 13 L82 16 L77 12 L72 15 Z" fill="#f8fafc"/>
+                <path d="M30 16 L38 10 L46 16 L41 18 L38 15 L34 18 Z" fill="#f8fafc"/>
+              </svg>
+            </div>
 
-            <div class="title-header-block">
-              <h1 class="title-logo">PEAK ROLL</h1>
-              <p class="title-desc">
-                Launch from the summit down any side of the mountain. Tune your ball's size, weight &amp; color, then race 3 rivals to the finish ring.
+            <div class="alpine-header-block">
+              <h1 class="alpine-logo">PEAK BALLZ</h1>
+              <p class="alpine-desc">
+                Drop from the snowy summit down any face of the mountain. Customize your ball's size, weight &amp; color, then race to the base.
               </p>
             </div>
 
-            <div class="title-field">
-              <label for="player-name-input">DRIVER NAME</label>
+            <div class="alpine-field">
+              <label for="player-name-input">PLAYER NAME</label>
               <input
                 id="player-name-input"
                 type="text"
                 maxlength="18"
                 value="${escapeHtml(this.game.playerName)}"
-                placeholder="Enter your driver name..."
+                placeholder="Enter your name..."
               />
             </div>
 
-            <div class="title-buttons">
-              <button class="btn btn-nascar-yellow btn-hero" data-action="start-single" ${connecting ? 'disabled' : ''}>
-                <span class="btn-hero-main">🏁 SINGLE PLAYER</span>
-                <span class="btn-hero-sub">Solo vs 3 AI Bots</span>
+            <div class="alpine-buttons">
+              <button class="btn btn-alpine-primary btn-hero" data-action="start-single" ${connecting ? 'disabled' : ''}>
+                <span class="btn-hero-main">🏔️ Single Player</span>
+                <span class="btn-hero-sub">Race against 3 bots</span>
               </button>
-              <button class="btn btn-launch btn-hero" data-action="create-multi" ${connecting ? 'disabled' : ''}>
-                <span class="btn-hero-main">${connecting ? '⏳ CONNECTING...' : '🌐 CREATE MULTIPLAYER ROOM'}</span>
-                <span class="btn-hero-sub">Up to 4 Drivers + Pit Radio Chat</span>
+              <button class="btn btn-alpine-frost btn-hero" data-action="create-multi" ${connecting ? 'disabled' : ''}>
+                <span class="btn-hero-main">${connecting ? '⏳ Connecting...' : '❄️ Create Multiplayer Room'}</span>
+                <span class="btn-hero-sub">Up to 4 players with lobby chat</span>
               </button>
             </div>
 
-            <div class="join-divider"><span>OR JOIN A FRIEND'S ROOM</span></div>
+            <div class="join-divider"><span>OR JOIN A ROOM</span></div>
 
-            <div class="join-row">
+            <div class="join-row alpine-join-row">
               <input
                 id="join-code-input"
                 type="text"
                 maxlength="10"
-                placeholder="ENTER ROOM CODE"
+                placeholder="ROOM CODE"
                 value="${escapeHtml(this.game.roomCode)}"
               />
-              <button class="btn btn-secondary" data-action="join-multi" ${connecting ? 'disabled' : ''}>
-                🔑 JOIN
+              <button class="btn btn-alpine-join" data-action="join-multi" ${connecting ? 'disabled' : ''}>
+                Join
               </button>
             </div>
 
@@ -229,10 +231,10 @@ export class GameUI {
           </div>
         </div>
 
-        <div class="title-footer-bar">
-          <span><strong>AIM:</strong> Drag Screen / A-D / ←-→</span>
+        <div class="alpine-footer-bar">
+          <span><strong>Aim:</strong> Drag / A-D / ←-→</span>
           <span>•</span>
-          <span><strong>LAUNCH:</strong> Spacebar</span>
+          <span><strong>Launch:</strong> Spacebar</span>
         </div>
       </div>
     `;

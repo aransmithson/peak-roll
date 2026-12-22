@@ -1566,3 +1566,212 @@ input[type='range'] {
   transform: scale(1.06) translateY(-2px);
   filter: drop-shadow(0 6px 18px rgba(236, 72, 153, 0.55));
 }
+
+/* =========================================================
+   ALPINE TITLE SCREEN ("PEAK BALLZ")
+   ========================================================= */
+
+.alpine-title-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 22px 30px;
+  background: linear-gradient(
+    100deg,
+    rgba(10, 22, 38, 0.72) 0%,
+    rgba(14, 34, 56, 0.36) 44%,
+    rgba(224, 242, 254, 0.04) 80%
+  );
+}
+
+.alpine-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: auto;
+}
+
+.alpine-elevation-pill {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #e0f2fe;
+  background: rgba(12, 28, 46, 0.62);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(186, 230, 253, 0.28);
+  padding: 7px 14px;
+  border-radius: 999px;
+}
+
+.btn-alpine-ghost {
+  background: rgba(12, 28, 46, 0.58);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(186, 230, 253, 0.28);
+  color: #f0f9ff;
+}
+
+.alpine-hero-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: 1;
+  padding: 12px 0;
+}
+
+.alpine-card {
+  width: min(430px, 100%);
+  background: linear-gradient(
+    165deg,
+    rgba(14, 30, 48, 0.84) 0%,
+    rgba(11, 23, 38, 0.9) 100%
+  );
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(186, 230, 253, 0.28);
+  border-top: 3px solid #bae6fd;
+  border-radius: 20px;
+  padding: 26px 26px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  box-shadow:
+    0 24px 60px rgba(6, 15, 28, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  pointer-events: auto;
+}
+
+.alpine-crest {
+  display: flex;
+  align-items: center;
+}
+
+.alpine-peak-svg {
+  width: 78px;
+  height: 26px;
+  filter: drop-shadow(0 2px 8px rgba(125, 211, 252, 0.35));
+}
+
+.alpine-header-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alpine-logo {
+  font-size: 48px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  line-height: 0.98;
+  background: linear-gradient(180deg, #ffffff 25%, #bae6fd 78%, #7dd3fc 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 4px 14px rgba(14, 165, 233, 0.25));
+}
+
+.alpine-desc {
+  font-size: 13.5px;
+  color: #cbd5e1;
+  line-height: 1.5;
+}
+
+.alpine-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alpine-field label {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #93c5fd;
+}
+
+.alpine-field input,
+.alpine-join-row input {
+  background: rgba(8, 19, 32, 0.72);
+  border: 1px solid rgba(186, 230, 253, 0.24);
+  border-radius: 12px;
+  padding: 11px 13px;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.alpine-field input:focus,
+.alpine-join-row input:focus {
+  border-color: #7dd3fc;
+  background: rgba(8, 19, 32, 0.9);
+}
+
+.alpine-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.btn-alpine-primary {
+  background: linear-gradient(135deg, #e0f2fe 0%, #7dd3fc 100%);
+  color: #0c1f33;
+  border-color: rgba(255, 255, 255, 0.7);
+  border-radius: 13px;
+  box-shadow: 0 8px 22px rgba(56, 189, 248, 0.32);
+}
+
+.btn-alpine-primary .btn-hero-main {
+  font-style: normal;
+  letter-spacing: 0.02em;
+}
+
+.btn-alpine-frost {
+  background: linear-gradient(135deg, rgba(30, 64, 96, 0.85), rgba(15, 41, 66, 0.9));
+  color: #f0f9ff;
+  border: 1px solid rgba(125, 211, 252, 0.42);
+  border-radius: 13px;
+}
+
+.btn-alpine-frost .btn-hero-main {
+  font-style: normal;
+  letter-spacing: 0.02em;
+}
+
+.btn-alpine-join {
+  background: rgba(125, 211, 252, 0.2);
+  border: 1px solid rgba(125, 211, 252, 0.42);
+  color: #e0f2fe;
+  border-radius: 12px;
+  padding: 0 18px;
+}
+
+.alpine-footer-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: #e0f2fe;
+  background: rgba(12, 28, 46, 0.62);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(186, 230, 253, 0.24);
+  padding: 7px 14px;
+  border-radius: 999px;
+  width: fit-content;
+}
+
+.alpine-footer-bar strong {
+  color: #7dd3fc;
+}
+
+@media (max-width: 720px) {
+  .alpine-title-screen {
+    padding: 16px;
+  }
+  .alpine-hero-wrap {
+    justify-content: center;
+  }
+  .alpine-footer-bar {
+    display: none;
+  }
+}
