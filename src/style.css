@@ -1939,27 +1939,25 @@ input[type='range'] {
 }
 
 .menu-selector-ball {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   position: relative;
   z-index: 2;
-  /* Glossy 3D crimson racing ball with crisp white equator stripe so rotation is super visible! */
-  background:
-    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.85) 0%, rgba(255, 255, 255, 0) 34%),
-    linear-gradient(
-      180deg,
-      #ef4444 0%,
-      #dc2626 38%,
-      #ffffff 38%,
-      #f8fafc 62%,
-      #b91c1c 62%,
-      #7f1d1d 100%
-    );
+  /* Pure glossy 3D alpine sphere with specular highlight, core shading & cool rim light */
+  background: radial-gradient(
+    circle at 30% 26%,
+    #ffffff 0%,
+    #e0f2fe 18%,
+    #38bdf8 46%,
+    #0284c7 76%,
+    #0c2a4a 100%
+  );
   box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.6),
-    0 0 18px rgba(239, 68, 68, 0.55),
-    inset -4px -5px 10px rgba(0, 0, 0, 0.45);
+    0 8px 18px rgba(0, 0, 0, 0.58),
+    0 0 16px rgba(56, 189, 248, 0.5),
+    inset -5px -6px 10px rgba(4, 16, 34, 0.55),
+    inset 3px 3px 6px rgba(255, 255, 255, 0.65);
   transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
