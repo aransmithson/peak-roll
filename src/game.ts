@@ -1103,18 +1103,39 @@ export class BallRaceGame {
         continue;
       }
 
-      // 3. Check Stopped / Trapped (6.0s window for humans with nudges, 3.4s for bots/no nudges)
+      // 3. Check Stopped / Trapped
       if (this.raceTime > 1.5) {
         if (speed < 0.75) {
-          p.stuckTimer += dt;
-          const maxStuck = !p.isBot && p.nudgesLeft > 0 ? 6.0 : 3.4;
-          if (p.stuckTimer >= maxStuck) {
-            p.status = 'dnf';
-            p.dnfTime = this.raceTime;
-            p.dnfReason = 'Stopped / Trapped';
-            this.sound.playDnf();
-            this.onStateChange();
-            continue;
+          if (p.isBot) {
+            // Only count the 10-second DNF timer for stuck bots once all other non-stuck players have finished
+            const allOthersDone = this.players.every(
+              (other) =>
+                other.id === p.id ||
+                other.status !== 'racing' ||
+                (other.isBot && other.currentSpeed < 0.75)
+            );
+            if (allOthersDone) {
+              p.stuckTimer += dt;
+              if (p.stuckTimer >= 10.0) {
+                p.status = 'dnf';
+                p.dnfTime = this.raceTime;
+                p.dnfReason = 'Stopped / Trapped';
+                this.sound.playDnf();
+                this.onStateChange();
+                continue;
+              }
+            }
+          } else {
+            p.stuckTimer += dt;
+            const maxStuck = p.nudgesLeft > 0 ? 6.0 : 3.4;
+            if (p.stuckTimer >= maxStuck) {
+              p.status = 'dnf';
+              p.dnfTime = this.raceTime;
+              p.dnfReason = 'Stopped / Trapped';
+              this.sound.playDnf();
+              this.onStateChange();
+              continue;
+            }
           }
         } else {
           p.stuckTimer = Math.max(0, p.stuckTimer - dt * 2.5);
