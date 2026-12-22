@@ -374,15 +374,12 @@ export class GameUI {
       ? `<button class="btn btn-secondary" data-action="new-mountain">🏔️ NEW MOUNTAIN</button>`
       : '';
 
-    this.root.innerHTML = `
-      ${this.renderTopBar(
-        `${newMtnBtn}<button class="btn btn-ghost" data-action="go-title">← TITLE</button>`
-      )}
-
+    const chatHtml = isMulti
+      ? `
       <aside class="chat-panel">
         <div class="chat-header">
           <span>📻 PIT RADIO CHAT</span>
-          <span class="chat-mode-tag">${isMulti ? 'LIVE ROOM' : 'LOCAL'}</span>
+          <span class="chat-mode-tag">LIVE ROOM</span>
         </div>
         <div id="chat-messages" class="chat-messages">${this.buildChatItems()}</div>
         <form id="chat-form" class="chat-form">
@@ -390,6 +387,15 @@ export class GameUI {
           <button type="submit" class="btn btn-nascar-yellow btn-sm">SEND</button>
         </form>
       </aside>
+    `
+      : '';
+
+    this.root.innerHTML = `
+      ${this.renderTopBar(
+        `${newMtnBtn}<button class="btn btn-ghost" data-action="go-title">← TITLE</button>`
+      )}
+
+      ${chatHtml}
 
       <section class="lobby-dock">
         ${cardsHtml}
