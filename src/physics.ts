@@ -99,6 +99,19 @@ export class PhysicsWorld {
       const col = this.world.createCollider(colDesc);
       this.obstacleColliders.add(col.handle);
     }
+
+    // 4. Fallen Timber Log Colliders (Complex Mountain mode)
+    for (const lg of mountain.logs) {
+      const halfY = lg.rotationY * 0.5;
+      const colDesc = RAPIER.ColliderDesc.cuboid(lg.length * 0.5, lg.radius, lg.radius)
+        .setTranslation(lg.x, lg.y, lg.z)
+        .setRotation({ x: 0, y: Math.sin(halfY), z: 0, w: Math.cos(halfY) })
+        .setFriction(0.45)
+        .setRestitution(0.55)
+        .setCollisionGroups(CG_WORLD);
+      const col = this.world.createCollider(colDesc);
+      this.obstacleColliders.add(col.handle);
+    }
   }
 
   /** Spawn all 4 player balls on the summit pads and launch them simultaneously */

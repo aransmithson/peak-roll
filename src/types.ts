@@ -2,6 +2,17 @@ export type GamePhase = 'title' | 'lobby' | 'aiming' | 'racing' | 'finished';
 
 export type GameMode = 'single' | 'multi';
 
+export type MountainStyle = 'classic' | 'complex';
+
+export interface LogInstanceData {
+  x: number;
+  y: number;
+  z: number;
+  length: number;
+  radius: number;
+  rotationY: number;
+}
+
 export interface ChatMessage {
   id: string;
   sender: string;

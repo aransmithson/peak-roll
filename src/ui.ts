@@ -182,7 +182,7 @@ export class GameUI {
         <div class="brand nascar-slant">
           <span class="brand-stripes"></span>
           <span class="brand-badge">PEAK BALLZ</span>
-          <span class="seed-pill">TRACK #${this.game.seed}</span>
+          <span class="seed-pill">#${this.game.seed} · ${escapeHtml(this.game.mountain?.archetypeName || 'Alpine Peak')}</span>
           ${roomBadge}
         </div>
         <div class="top-actions">
@@ -307,6 +307,21 @@ export class GameUI {
           }
 
           ${errHtml}
+
+          <div class="alpine-style-toggle-row">
+            <button
+              class="alpine-style-pill ${this.game.mountainStyle === 'complex' ? 'is-on' : ''}"
+              data-action="toggle-mountain-style"
+            >
+              <span class="style-dot"></span>
+              <span>Complex Mountain: <strong>${this.game.mountainStyle === 'complex' ? 'ON' : 'OFF'}</strong></span>
+              ${
+                this.game.mountainStyle === 'complex' && this.game.mountain
+                  ? `<span class="style-arch">(${escapeHtml(this.game.mountain.archetypeName)})</span>`
+                  : ''
+              }
+            </button>
+          </div>
         </div>
 
         <div class="alpine-open-footer">
@@ -1003,6 +1018,9 @@ export class GameUI {
           case 'toggle-mute':
             this.game.sound.setMuted(!this.game.sound.muted);
             this.render();
+            break;
+          case 'toggle-mountain-style':
+            this.game.toggleMountainStyle();
             break;
           case 'new-mountain':
             this.game.generateNewMountain();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Noise2D, SeededRandom } from './noise';
-import { RockInstanceData, TreeInstanceData } from './types';
+import { LogInstanceData, MountainStyle, RockInstanceData, TreeInstanceData } from './types';
 
 // Colossal 2.2km wide 360-degree alpine mega-mountain (fast 220x220 grid, peak dead-center at 0,0!)
 export const TERRAIN_SIZE = 2200;
@@ -16,11 +16,14 @@ export const PLATFORM_TOP_Y = PEAK_HEIGHT + 7.5; // Elevated 7.5m above the peak
 
 export interface MountainData {
   seed: number;
+  style: MountainStyle;
+  archetypeName: string;
   group: THREE.Group;
   cloudGroup: THREE.Group;
   terrainGeometry: THREE.BufferGeometry;
   trees: TreeInstanceData[];
   rocks: RockInstanceData[];
+  logs: LogInstanceData[];
   sampleHeight: (x: number, z: number) => number;
   sampleNormal: (x: number, z: number) => THREE.Vector3;
   sampleTrailMask: (x: number, z: number) => number;
@@ -86,13 +89,34 @@ function createTerrainDetailBumpTexture(seed: number): THREE.CanvasTexture {
  * 4. Radial Anti-Bowl Drainage Pass + Peak Height Guarantee
  * 5. Crevice Ambient Occlusion + Flow-Map Biome Coloring + Micro-Detail Bump Shading
  */
-export function generateMountain(seed: number): MountainData {
+export function generateMountain(seed: number, style: MountainStyle = 'classic'): MountainData {
   const noiseWarp = new Noise2D(seed + 101);
   const noiseTectonic = new Noise2D(seed + 1337);
   const noiseDetail = new Noise2D(seed + 7919);
   const rng = new SeededRandom(seed + 4242);
 
+  const isComplex = style === 'complex';
+
+  // Roll a distinct geological archetype in Complex Mountain mode
+  const archetypes = ['Glacier Spire', 'Stepped Cliffs', 'Avalanche Gorge', 'Volcanic Peak'] as const;
+  const archetypeIdx = isComplex ? Math.abs(seed) % archetypes.length : -1;
+  const archetypeName = isComplex ? archetypes[archetypeIdx] : 'Alpine Peak';
+  const isVolcanic = archetypeIdx === 3;
+  const isStepped = archetypeIdx === 1;
+  const isGorge = archetypeIdx === 2;
+
   const baseRotation = rng.range(0, Math.PI * 2);
+  // 4 organic 360-degree biome face centers (Glacier, Forest, Granite Cliffs, Mogul Meadow)
+  const biomeBase = rng.range(0, Math.PI * 2);
+  const getFaceWeights = (theta: number) => {
+    const a = theta - biomeBase;
+    // Smooth positive weights for the 4 directional faces around 360°
+    const wGlacier = Math.pow(Math.max(0, Math.cos(a)), 1.6);
+    const wForest = Math.pow(Math.max(0, Math.cos(a - Math.PI * 0.5)), 1.6);
+    const wCliff = Math.pow(Math.max(0, Math.cos(a - Math.PI)), 1.6);
+    const wMeadow = Math.pow(Math.max(0, Math.cos(a - Math.PI * 1.5)), 1.6);
+    return { wGlacier, wForest, wCliff, wMeadow };
+  };
 
   // Asymmetric radiating ridge spurs
   const spurs = [0, 1, 2, 3, 4].map((idx) => {
@@ -182,13 +206,35 @@ export function generateMountain(seed: number): MountainData {
       return (step - 0.5) * drop * arc;
     };
     const strataCliffs =
-      addStrata(strata1, 15.0) + addStrata(strata2, 17.0) + addStrata(strata3, 14.0);
+      addStrata(strata1, isStepped ? 28.0 : 15.0) +
+      addStrata(strata2, isStepped ? 32.0 : 17.0) +
+      addStrata(strata3, isStepped ? 24.0 : 14.0);
+
+    // Complex Mountain extra sculpting: distinct face features (ice chutes, cliff ledges, rolling moguls, deep gorges)
+    let complexFeature = 0;
+    if (isComplex) {
+      const { wGlacier, wCliff, wMeadow } = getFaceWeights(theta);
+      // Granite Cliff Face: dramatic stair-stepped cliff drops
+      const stepFreq = isStepped ? 0.042 : 0.028;
+      const terraced = Math.sin(r * stepFreq + noiseWarp.noise(x * 0.005, z * 0.005) * 3.0) * 14.0;
+      // Mogul Meadow Face: rolling wave-like mogul hills
+      const moguls =
+        Math.sin(x * 0.055) * Math.cos(z * 0.055) * 7.5 +
+        noiseDetail.fbm(x * 0.015, z * 0.015, 2) * 12.0;
+      // Glacier Face: carved fast radial ice chute
+      const iceChute = -Math.pow(wGlacier, 1.5) * 14.0;
+      // Avalanche Gorge: extra deep winding radial canyons
+      const gorgeCarve = isGorge ? -Math.abs(Math.sin(theta * 5.0 + r * 0.009)) * 18.0 : 0;
+
+      complexFeature = terraced * wCliff + moguls * wMeadow + iceChute + gorgeCarve;
+    }
 
     const micro = noiseDetail.fbm(x * 0.02, z * 0.02, 3) * 3.0;
 
     let h =
       baseElevation +
-      (spurLift + tectonicArete + secondaryRidges + strataCliffs + micro) * activeSlope;
+      (spurLift + tectonicArete + secondaryRidges + strataCliffs + complexFeature + micro) *
+        activeSlope;
 
     const summitFlat = 1 - smoothstep(10.0, 28.0, r);
     h = h * (1 - summitFlat) + (PEAK_HEIGHT - r * 0.12) * summitFlat;
@@ -434,6 +480,12 @@ export function generateMountain(seed: number): MountainData {
   const cWhite = new THREE.Color('#f8fafc');
   const cBlack = new THREE.Color('#0f172a');
   const cYellow = new THREE.Color('#facc15');
+  // Complex biome accent colors
+  const cBlueIce = new THREE.Color('#7dd3fc');
+  const cDeepForest = new THREE.Color('#1e4d2b');
+  const cWarmCliff = new THREE.Color('#9a6b47');
+  const cBasalt = new THREE.Color('#1f242d');
+  const cLavaGlow = new THREE.Color('#c2410c');
   const tmpColor = new THREE.Color();
   const flowCol = new THREE.Color();
 
@@ -456,7 +508,16 @@ export function generateMountain(seed: number): MountainData {
     const ao = clamp(1.0 - Math.max(0, concavity) * 0.28, 0.72, 1.0);
 
     // Base alpine biome by elevation (scaled to 300m peak)
-    if (y > 210) {
+    if (isVolcanic) {
+      // Volcanic Peak archetype: dark basalt, ash scree, and warm mineral veins in crevices
+      tmpColor.lerpColors(cBasalt, cGraniteLight, clamp(nVal * 0.55 + (y / 300) * 0.25, 0, 1));
+      if (y > 235) {
+        tmpColor.lerp(cGlacier, smoothstep(235, 285, y) * 0.85);
+      }
+      if (concavity > 0.25 && y < 190) {
+        tmpColor.lerp(cLavaGlow, clamp((concavity - 0.25) * 0.75, 0, 0.55));
+      }
+    } else if (y > 210) {
       tmpColor.lerpColors(cSnowShadow, cGlacier, clamp((y - 208) / 55 + nVal * 0.2, 0, 1));
     } else if (y > 142) {
       const snowMix = smoothstep(145, 212, y + (nVal - 0.5) * 24);
@@ -467,6 +528,24 @@ export function generateMountain(seed: number): MountainData {
     } else {
       const lowMix = smoothstep(4, 60, y + (nVal - 0.5) * 12);
       tmpColor.lerpColors(cValleyGrass, cAlpinePine, lowMix);
+    }
+
+    // Complex Mountain 4-face biome tinting (Glacier Ice, Deep Forest, Warm Granite Cliffs, Mogul Meadow)
+    if (isComplex && !isVolcanic && r > 35 && r < FINISH_RADIUS - 20) {
+      const theta = Math.atan2(x, z);
+      const { wGlacier, wForest, wCliff, wMeadow } = getFaceWeights(theta);
+      if (wGlacier > 0.15) {
+        tmpColor.lerp(cBlueIce, wGlacier * 0.45 * smoothstep(30, 160, y));
+      }
+      if (wForest > 0.15 && y < 185) {
+        tmpColor.lerp(cDeepForest, wForest * 0.52);
+      }
+      if (wCliff > 0.15 && y < 220) {
+        tmpColor.lerp(cWarmCliff, wCliff * 0.48);
+      }
+      if (wMeadow > 0.15 && y < 165) {
+        tmpColor.lerp(cValleyGrass, wMeadow * 0.42);
+      }
     }
 
     // Hydraulic Erosion Flow-Map shading (natural packed snow couloirs & rocky washes!)
@@ -533,6 +612,14 @@ export function generateMountain(seed: number): MountainData {
 
     const x = Math.sin(angle) * radius;
     const z = Math.cos(angle) * radius;
+
+    // In Complex mode, concentrate trees heavily on the Forest face & keep Glacier/Volcanic faces open!
+    if (isComplex) {
+      if (isVolcanic && rng.next() < 0.78) continue;
+      const { wGlacier, wForest } = getFaceWeights(angle);
+      if (wGlacier > 0.45 && rng.next() < 0.85) continue;
+      if (wForest < 0.2 && rng.next() < 0.45) continue;
+    }
 
     // Keep naturally eroded water couloirs clear as open downhill racing paths
     if (sampleTrailMask(x, z) > 0.25) continue;
@@ -637,7 +724,7 @@ export function generateMountain(seed: number): MountainData {
 
   // --- Place Granite Boulders Along Eroded Ridges ---
   const rocks: RockInstanceData[] = [];
-  const targetRocks = 240;
+  const targetRocks = isComplex ? (isGorge ? 340 : 280) : 240;
   let rockAttempts = 0;
   while (rocks.length < targetRocks && rockAttempts < 4800) {
     rockAttempts++;
@@ -699,6 +786,90 @@ export function generateMountain(seed: number): MountainData {
     rockIM.instanceMatrix.needsUpdate = true;
     if (rockIM.instanceColor) rockIM.instanceColor.needsUpdate = true;
     group.add(rockIM);
+  }
+
+  // --- Complex Mode Extra Props: Fallen Timber Logs + Jagged Cliff Spires ---
+  const logs: LogInstanceData[] = [];
+  if (isComplex && !isVolcanic) {
+    const targetLogs = 55;
+    let logAttempts = 0;
+    while (logs.length < targetLogs && logAttempts < 1200) {
+      logAttempts++;
+      const angle = rng.range(0, Math.PI * 2);
+      const { wForest, wMeadow } = getFaceWeights(angle);
+      if (wForest + wMeadow < 0.45) continue;
+      const radius = rng.range(120, FINISH_RADIUS - 70);
+      const x = Math.sin(angle) * radius;
+      const z = Math.cos(angle) * radius;
+      const y = sampleHeight(x, z);
+      if (y < 12 || y > 175) continue;
+      const n = sampleNormal(x, z);
+      if (n.y < 0.8) continue;
+
+      logs.push({
+        x,
+        y: y + 0.55,
+        z,
+        length: rng.range(7.0, 13.0),
+        radius: rng.range(0.55, 0.9),
+        rotationY: rng.range(0, Math.PI * 2),
+      });
+    }
+
+    if (logs.length > 0) {
+      const logGeom = new THREE.CylinderGeometry(1, 1, 1, 8);
+      logGeom.rotateZ(Math.PI / 2);
+      const logMat = new THREE.MeshStandardMaterial({ color: '#5c3c24', roughness: 0.92 });
+      disposables.push(logGeom, logMat);
+      const logIM = new THREE.InstancedMesh(logGeom, logMat, logs.length);
+      logIM.castShadow = true;
+      logIM.receiveShadow = true;
+      const dummy = new THREE.Object3D();
+      logs.forEach((lg, idx) => {
+        dummy.position.set(lg.x, lg.y, lg.z);
+        dummy.rotation.set(0, lg.rotationY, 0);
+        dummy.scale.set(lg.length, lg.radius, lg.radius);
+        dummy.updateMatrix();
+        logIM.setMatrixAt(idx, dummy.matrix);
+      });
+      logIM.instanceMatrix.needsUpdate = true;
+      group.add(logIM);
+    }
+
+    // Dramatic jagged granite cliff spires along the Cliff & Glacier faces
+    const spireGeom = new THREE.ConeGeometry(1, 1, 5);
+    spireGeom.translate(0, 0.45, 0);
+    const spireMat = new THREE.MeshStandardMaterial({
+      color: '#475569',
+      roughness: 0.88,
+      flatShading: true,
+    });
+    disposables.push(spireGeom, spireMat);
+    const spireCount = 38;
+    const spireIM = new THREE.InstancedMesh(spireGeom, spireMat, spireCount);
+    spireIM.castShadow = true;
+    spireIM.receiveShadow = true;
+    const sDummy = new THREE.Object3D();
+    let placed = 0;
+    for (let aIdx = 0; aIdx < 300 && placed < spireCount; aIdx++) {
+      const a = rng.range(0, Math.PI * 2);
+      const { wCliff, wGlacier } = getFaceWeights(a);
+      if (wCliff + wGlacier < 0.45) continue;
+      const rad = rng.range(130, FINISH_RADIUS - 80);
+      const sx = Math.sin(a) * rad;
+      const sz = Math.cos(a) * rad;
+      if (sampleTrailMask(sx, sz) > 0.25) continue;
+      const sy = sampleHeight(sx, sz);
+      if (sy < 20) continue;
+      sDummy.position.set(sx, sy - 2.0, sz);
+      sDummy.rotation.set(rng.range(-0.18, 0.18), rng.range(0, Math.PI), rng.range(-0.18, 0.18));
+      sDummy.scale.set(rng.range(4.5, 9.5), rng.range(16, 34), rng.range(4.5, 9.5));
+      sDummy.updateMatrix();
+      spireIM.setMatrixAt(placed++, sDummy.matrix);
+    }
+    spireIM.count = placed;
+    spireIM.instanceMatrix.needsUpdate = true;
+    group.add(spireIM);
   }
 
   // --- Fluffy Multi-Puff Volumetric-Style Alpine Clouds (2 Layers, Gently Drifting) ---
@@ -1033,11 +1204,14 @@ export function generateMountain(seed: number): MountainData {
 
   return {
     seed,
+    style,
+    archetypeName,
     group,
     cloudGroup,
     terrainGeometry: geom,
     trees,
     rocks,
+    logs,
     sampleHeight,
     sampleNormal,
     sampleTrailMask,

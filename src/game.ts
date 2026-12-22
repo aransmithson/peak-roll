@@ -12,6 +12,7 @@ import {
   ChatMessage,
   GameMode,
   GamePhase,
+  MountainStyle,
   PlayerState,
   ballSizeToRadius,
 } from './types';
@@ -36,6 +37,7 @@ export class BallRaceGame {
 
   public mountain!: MountainData;
   public seed = 1042;
+  public mountainStyle: MountainStyle = 'classic';
   public mode: GameMode = 'single';
   public phase: GamePhase = 'title';
   public cameraMode: CameraMode = 'p0';
@@ -479,6 +481,12 @@ export class BallRaceGame {
     });
   }
 
+  public toggleMountainStyle(): void {
+    this.mountainStyle = this.mountainStyle === 'classic' ? 'complex' : 'classic';
+    this.sound.playClick(this.mountainStyle === 'complex' ? 680 : 480);
+    this.loadMountain(this.seed);
+  }
+
   public loadMountain(seed: number): void {
     this.seed = seed;
     if (this.mountain) {
@@ -486,7 +494,7 @@ export class BallRaceGame {
       this.mountain.dispose();
     }
 
-    this.mountain = generateMountain(seed);
+    this.mountain = generateMountain(seed, this.mountainStyle);
     this.scene.add(this.mountain.group);
     this.physics.buildMountain(this.mountain);
 
