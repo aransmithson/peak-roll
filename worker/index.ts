@@ -246,7 +246,7 @@ export class GameRoomDO extends DurableObject<Env> {
         state.slots.forEach((s) => {
           s.launched = s.isBot;
           if (s.isBot) {
-            s.launchAngle = Math.floor(Math.random() * 360);
+            s.launchAngle = (s.id * 90 + Math.floor(Math.random() * 70) + 10) % 360;
           } else {
             s.launchAngle = (s.id * 90 + 45) % 360;
           }
@@ -321,7 +321,7 @@ export class GameRoomDO extends DurableObject<Env> {
       state.phase = 'aiming';
       state.slots.forEach((s) => {
         s.launched = s.isBot;
-        if (s.isBot) s.launchAngle = Math.floor(Math.random() * 360);
+        if (s.isBot) s.launchAngle = (s.id * 90 + Math.floor(Math.random() * 70) + 10) % 360;
       });
       await this.persist();
       this.broadcast({ type: 'room_state', state });

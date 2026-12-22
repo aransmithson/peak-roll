@@ -722,6 +722,7 @@ export class BallRaceGame {
     this.finishedCount = 0;
     this.finishDelayTimer = null;
 
+    const takenBotAngles: number[] = [];
     this.players.forEach((p, idx) => {
       p.launched = false;
       p.status = 'waiting';
@@ -738,7 +739,9 @@ export class BallRaceGame {
       p.finishRank = null;
 
       if (p.isBot) {
-        p.launchAngle = this.chooseBotLaunchAngle(idx);
+        const angle = this.chooseBotLaunchAngle(idx, takenBotAngles);
+        p.launchAngle = angle;
+        takenBotAngles.push(angle);
         p.launched = true;
       } else {
         const sp = this.mountain.startPositions[idx];
@@ -756,12 +759,23 @@ export class BallRaceGame {
     this.onStateChange();
   }
 
-  private chooseBotLaunchAngle(playerIdx: number): number {
+  private chooseBotLaunchAngle(playerIdx: number, takenAngles: number[]): number {
     const start = this.mountain.startPositions[playerIdx];
-    let bestAngle = 0;
+    let bestAngle = (playerIdx * 90 + 45) % 360;
     let bestScore = -Infinity;
 
+    // Each bot favors its own radial sector around the 360° peak & avoids clumping with other bots
+    const preferredBase = (playerIdx * 90 + Math.floor(Math.random() * 60)) % 360;
+
+    const angularDist = (a: number, b: number): number => {
+      const diff = Math.abs(a - b) % 360;
+      return diff > 180 ? 360 - diff : diff;
+    };
+
     for (let deg = 0; deg < 360; deg += 6) {
+      // Skip directions too close to another bot's chosen heading
+      if (takenAngles.some((t) => angularDist(deg, t) < 65)) continue;
+
       const rad = (deg * Math.PI) / 180;
       const dx = Math.sin(rad);
       const dz = Math.cos(rad);
@@ -772,8 +786,10 @@ export class BallRaceGame {
       const drop = start.y - this.mountain.sampleHeight(s1x, s1z);
       const trailBonus =
         (this.mountain.sampleTrailMask(s1x, s1z) + this.mountain.sampleTrailMask(s2x, s2z)) * 28.0;
-      const jitter = (Math.random() - 0.5) * 14.0;
-      const score = drop + trailBonus + jitter;
+      // Gentle sector preference so bots naturally fan out around the full 360° peak
+      const sectorBonus = Math.cos((angularDist(deg, preferredBase) * Math.PI) / 180) * 26.0;
+      const jitter = (Math.random() - 0.5) * 18.0;
+      const score = drop + trailBonus + sectorBonus + jitter;
       if (score > bestScore) {
         bestScore = score;
         bestAngle = deg;
