@@ -13,6 +13,7 @@ export const PEAK_HEIGHT = 300.0;
 export interface MountainData {
   seed: number;
   group: THREE.Group;
+  cloudGroup: THREE.Group;
   terrainGeometry: THREE.BufferGeometry;
   trees: TreeInstanceData[];
   rocks: RockInstanceData[];
@@ -696,32 +697,80 @@ export function generateMountain(seed: number): MountainData {
     group.add(rockIM);
   }
 
-  // --- Soft Alpine Cloud Band Floating Around the Mountain Flanks ---
-  const cloudGeom = new THREE.DodecahedronGeometry(1, 1);
-  const cloudMat = new THREE.MeshStandardMaterial({
-    color: '#ffffff',
-    roughness: 1.0,
-    transparent: true,
-    opacity: 0.52,
-    depthWrite: false,
-  });
-  disposables.push(cloudGeom, cloudMat);
+  // --- Fluffy Multi-Puff Volumetric-Style Alpine Clouds (2 Layers, Gently Drifting) ---
+  const cloudGroup = new THREE.Group();
 
-  const cloudCount = 48;
-  const cloudIM = new THREE.InstancedMesh(cloudGeom, cloudMat, cloudCount);
-  const cDummy = new THREE.Object3D();
-  for (let i = 0; i < cloudCount; i++) {
-    const a = (i / cloudCount) * Math.PI * 2 + rng.range(-0.15, 0.15);
-    const cr = rng.range(480, 920);
-    const cy = rng.range(150, 225);
-    cDummy.position.set(Math.sin(a) * cr, cy, Math.cos(a) * cr);
-    cDummy.rotation.set(0, rng.range(0, Math.PI), 0);
-    cDummy.scale.set(rng.range(60, 120), rng.range(12, 22), rng.range(45, 92));
-    cDummy.updateMatrix();
-    cloudIM.setMatrixAt(i, cDummy.matrix);
+  // Soft painted fluffy cloud puff texture (warm sunlit top, cool pale-blue shaded base)
+  const cloudCanvas = document.createElement('canvas');
+  cloudCanvas.width = 256;
+  cloudCanvas.height = 256;
+  const cctx = cloudCanvas.getContext('2d')!;
+  const grad = cctx.createRadialGradient(128, 110, 18, 128, 128, 122);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 0.96)');
+  grad.addColorStop(0.42, 'rgba(244, 249, 255, 0.78)');
+  grad.addColorStop(0.72, 'rgba(216, 232, 248, 0.32)');
+  grad.addColorStop(1.0, 'rgba(200, 222, 245, 0.0)');
+  cctx.fillStyle = grad;
+  cctx.fillRect(0, 0, 256, 256);
+
+  const cloudTex = new THREE.CanvasTexture(cloudCanvas);
+  cloudTex.colorSpace = THREE.SRGBColorSpace;
+
+  const cloudSpriteMat = new THREE.SpriteMaterial({
+    map: cloudTex,
+    transparent: true,
+    opacity: 0.76,
+    depthWrite: false,
+    fog: true,
+  });
+  const highCloudMat = new THREE.SpriteMaterial({
+    map: cloudTex,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    fog: false,
+  });
+  disposables.push(cloudTex, cloudSpriteMat, highCloudMat);
+
+  // Layer 1: 32 multi-puff cumulus cloud clusters drifting around the mountain flanks
+  const clusterCount = 32;
+  for (let i = 0; i < clusterCount; i++) {
+    const a = (i / clusterCount) * Math.PI * 2 + rng.range(-0.14, 0.14);
+    const cr = rng.range(430, 1020);
+    const cy = rng.range(135, 230);
+    const cx = Math.sin(a) * cr;
+    const cz = Math.cos(a) * cr;
+
+    const puffs = rng.int(4, 7);
+    const clusterSpread = rng.range(48, 92);
+    for (let p = 0; p < puffs; p++) {
+      const sprite = new THREE.Sprite(cloudSpriteMat);
+      const ox = rng.range(-clusterSpread, clusterSpread);
+      const oy = rng.range(-10, 16);
+      const oz = rng.range(-clusterSpread, clusterSpread);
+      const w = rng.range(95, 185);
+      const h = w * rng.range(0.42, 0.62);
+      sprite.position.set(cx + ox, cy + oy, cz + oz);
+      sprite.scale.set(w, h, 1);
+      cloudGroup.add(sprite);
+    }
   }
-  cloudIM.instanceMatrix.needsUpdate = true;
-  group.add(cloudIM);
+
+  // Layer 2: High-altitude wispy sky clouds overhead
+  const highCount = 26;
+  for (let i = 0; i < highCount; i++) {
+    const a = (i / highCount) * Math.PI * 2 + rng.range(-0.2, 0.2);
+    const cr = rng.range(380, 1550);
+    const cy = rng.range(420, 560);
+    const sprite = new THREE.Sprite(highCloudMat);
+    const w = rng.range(240, 460);
+    const h = w * rng.range(0.28, 0.42);
+    sprite.position.set(Math.sin(a) * cr, cy, Math.cos(a) * cr);
+    sprite.scale.set(w, h, 1);
+    cloudGroup.add(sprite);
+  }
+
+  group.add(cloudGroup);
 
   // --- Summit Starting Grid Pads ---
   const startPositions: THREE.Vector3[] = [];
@@ -864,6 +913,7 @@ export function generateMountain(seed: number): MountainData {
   return {
     seed,
     group,
+    cloudGroup,
     terrainGeometry: geom,
     trees,
     rocks,

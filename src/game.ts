@@ -1290,6 +1290,10 @@ export class BallRaceGame {
       }
     }
 
+    if (this.mountain?.cloudGroup) {
+      this.mountain.cloudGroup.rotation.y += dt * 0.008;
+    }
+
     this.updateParticles(dt);
     this.updateCamera(dt);
     this.renderer.render(this.scene, this.camera);

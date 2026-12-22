@@ -195,49 +195,84 @@ export class GameUI {
       : '';
 
     this.root.innerHTML = `
-      <div class="title-overlay">
-        <div class="title-card">
-          <div class="checkered-bar"></div>
-          <div class="title-kicker">360° ALPINE DOWNHILL SERIES • ${FINISH_RADIUS}M DROP</div>
-          <h1 class="title-logo">PEAK ROLL</h1>
-          <p class="title-desc">
-            Tune your ball's size, weight &amp; paint in the Pit Garage, pick any downward canyon around the colossal 360° peak, and race to the checkered ring!
-          </p>
-
-          <div class="title-field">
-            <label for="player-name-input">DRIVER NAME</label>
-            <input
-              id="player-name-input"
-              type="text"
-              maxlength="18"
-              value="${escapeHtml(this.game.playerName)}"
-              placeholder="Enter driver name..."
-            />
+      <div class="title-screen">
+        <div class="title-topbar">
+          <div class="brand nascar-slant">
+            <span class="brand-stripes"></span>
+            <span class="brand-badge">PEAK ROLL CUP SERIES</span>
+            <span class="seed-pill">2.2KM ALPINE MASSIF</span>
           </div>
+          <button class="btn btn-ghost" data-action="toggle-mute">
+            ${this.game.sound.muted ? '🔇 MUTED' : '🔊 AUDIO'}
+          </button>
+        </div>
 
-          <div class="title-buttons">
-            <button class="btn btn-nascar-yellow btn-lg" data-action="start-single" ${connecting ? 'disabled' : ''}>
-              🏁 SINGLE PLAYER (VS BOTS)
-            </button>
-            <button class="btn btn-launch btn-lg" data-action="create-multi" ${connecting ? 'disabled' : ''}>
-              ${connecting ? '⏳ CONNECTING TO PIT ROOM...' : '🌐 CREATE MULTIPLAYER ROOM'}
-            </button>
+        <div class="title-hero-wrap">
+          <div class="title-card">
+            <div class="checkered-bar"></div>
+
+            <div class="title-header-block">
+              <div class="title-kicker">360° PROCEDURAL DOWNHILL RACING</div>
+              <h1 class="title-logo">PEAK ROLL</h1>
+              <p class="title-desc">
+                Launch from the 300m summit down any eroded canyon around the mountain. Tune your ball's size, weight &amp; paint, then beat 3 rivals to the checkered ring.
+              </p>
+            </div>
+
+            <div class="title-feature-pills">
+              <span>🏔️ 950M DROP</span>
+              <span>🧭 360° LAUNCH</span>
+              <span>⚡ STUCK NUDGE</span>
+              <span>🌐 LIVE ROOMS</span>
+            </div>
+
+            <div class="title-field">
+              <label for="player-name-input">DRIVER CALLSIGN</label>
+              <input
+                id="player-name-input"
+                type="text"
+                maxlength="18"
+                value="${escapeHtml(this.game.playerName)}"
+                placeholder="Enter your driver name..."
+              />
+            </div>
+
+            <div class="title-buttons">
+              <button class="btn btn-nascar-yellow btn-hero" data-action="start-single" ${connecting ? 'disabled' : ''}>
+                <span class="btn-hero-main">🏁 SINGLE PLAYER</span>
+                <span class="btn-hero-sub">Solo vs 3 AI Bots</span>
+              </button>
+              <button class="btn btn-launch btn-hero" data-action="create-multi" ${connecting ? 'disabled' : ''}>
+                <span class="btn-hero-main">${connecting ? '⏳ CONNECTING...' : '🌐 CREATE MULTIPLAYER ROOM'}</span>
+                <span class="btn-hero-sub">Up to 4 Drivers + Pit Radio Chat</span>
+              </button>
+            </div>
+
+            <div class="join-divider"><span>OR JOIN A FRIEND'S PIT ROOM</span></div>
+
+            <div class="join-row">
+              <input
+                id="join-code-input"
+                type="text"
+                maxlength="10"
+                placeholder="ENTER ROOM CODE"
+                value="${escapeHtml(this.game.roomCode)}"
+              />
+              <button class="btn btn-secondary" data-action="join-multi" ${connecting ? 'disabled' : ''}>
+                🔑 JOIN
+              </button>
+            </div>
+
+            ${errHtml}
           </div>
+        </div>
 
-          <div class="join-row">
-            <input
-              id="join-code-input"
-              type="text"
-              maxlength="10"
-              placeholder="ROOM CODE (E.G. ALP42)"
-              value="${escapeHtml(this.game.roomCode)}"
-            />
-            <button class="btn btn-secondary" data-action="join-multi" ${connecting ? 'disabled' : ''}>
-              🔑 JOIN
-            </button>
-          </div>
-
-          ${errHtml}
+        <div class="title-footer-bar">
+          <span><strong>AIM:</strong> Drag Screen / A-D / ←-→</span>
+          <span>•</span>
+          <span><strong>LAUNCH &amp; NUDGE:</strong> Spacebar</span>
+          <span>•</span>
+          <span><strong>ENGINE:</strong> Three.js + Rapier3D</span>
         </div>
       </div>
     `;
